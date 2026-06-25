@@ -1,0 +1,36 @@
+{
+  "id": "script-quijote-001",
+  "title": "Don Quijote — Escena de los molinos",
+  "language": "es-ES",
+  "userRoleId": "quijote",
+  "roles": [
+    { "id": "quijote", "name": "Don Quijote" },
+    { "id": "sancho",  "name": "Sancho Panza" }
+  ],
+  "lines": [
+    {
+      "id": "l1",
+      "roleId": "quijote",
+      "text": "La ventura va guiando nuestras cosas mejor de lo que acertáramos a desear.",
+      "order": 0
+    },
+    {
+      "id": "l2",
+      "roleId": "sancho",
+      "text": "¿Qué gigantes? — dijo Sancho Panza.",
+      "order": 1
+    },
+    {
+      "id": "l3",
+      "roleId": "quijote",
+      "text": "Aquellos que allí ves de los brazos largos, que los suelen tener algunos de casi dos leguas.",
+      "order": 2
+    },
+    {
+      "id": "l4",
+      "roleId": "sancho",
+      "text": "Mire vuestra merced que aquellos no son gigantes, sino molinos de viento.",
+      "order": 3
+    }
+  ]
+}

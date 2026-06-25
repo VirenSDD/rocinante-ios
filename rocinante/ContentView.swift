@@ -2,20 +2,25 @@
 //  ContentView.swift
 //  rocinante
 //
-//  Created by Viren Dhanwani on 25/06/2026.
+//  Composition Root: builds the concrete infrastructure adapters, wires
+//  them into the `RehearsalViewModel` and hands it to `RehearsalView`.
+//  This is the only place that knows about the Apple-backed implementations;
+//  swapping them for fakes/mocks happens here, not inside the views.
 //
 
 import SwiftUI
 
 struct ContentView: View {
+
+    @State private var viewModel = RehearsalViewModel(
+        scriptRepository: BundleScriptRepository(),
+        transcriber: AppleAudioTranscriptionService(),
+        speaker: AppleTextToSpeechService(),
+        semanticComparator: AppleSemanticComparisonService()
+    )
+
     var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
-        }
-        .padding()
+        RehearsalView(viewModel: viewModel)
     }
 }
 

@@ -1,0 +1,267 @@
+//
+//  RehearsalViewModel.swift
+//  rocinante
+//
+//  Application-layer ViewModel that orchestrates a rehearsal session.
+//  Pure dependency-inverted: receives the four protocols by initializer.
+//  Acts as a state machine that drives the rehearsal flow:
+//
+//      idle → loading → ready
+//                        │
+//                        ▼
+//          ┌──── processNextLine() ────┐
+//          │                           │
+//     appSpeaking                  listening
+//          │                           │
+//          ▼                           ▼
+//       advance              validateUserSpeech
+//          │                     │         │
+//          │                  ≥ 0.80    < 0.80
+//          │                     │         │
+//          └──────────► advance  │     mismatch (waits for retry
+//                                ▼         via processNextLine())
+//                             finished
+//
+
+import Foundation
+import Observation
+
+@Observable
+public final class RehearsalViewModel {
+
+    // MARK: - State Machine
+
+    public enum RehearsalPhase: Equatable, Sendable {
+        case idle
+        case loading
+        case ready
+        case appSpeaking
+        case listening
+        case validating
+        case mismatch(similarity: Double, lastTranscript: String)
+        case finished
+        case failed(message: String)
+    }
+
+    // MARK: - Tunables
+
+    /// Cosine similarity threshold above which the user line is accepted.
+    /// Lives here (application layer) because "what is close enough" is a
+    /// rehearsal policy, not a property of the semantic service.
+    public static let similarityThreshold: Double = 0.80
+
+    // MARK: - Observed State
+
+    public private(set) var phase: RehearsalPhase = .idle
+    public private(set) var script: Script?
+    public private(set) var currentLine: ScriptLine?
+    public private(set) var liveTranscription: String = ""
+
+    // MARK: - Dependencies (injected via protocols)
+
+    private let scriptRepository: ScriptRepository
+    private let transcriber: AudioTranscriptionService
+    private let speaker: TextToSpeechService
+    private let semanticComparator: SemanticComparisonService
+
+    // MARK: - Internals
+
+    private var currentTask: Task<Void, Never>?
+
+    // MARK: - Init
+
+    public init(
+        scriptRepository: ScriptRepository,
+        transcriber: AudioTranscriptionService,
+        speaker: TextToSpeechService,
+        semanticComparator: SemanticComparisonService
+    ) {
+        self.scriptRepository = scriptRepository
+        self.transcriber = transcriber
+        self.speaker = speaker
+        self.semanticComparator = semanticComparator
+    }
+
+    // MARK: - Public API
+
+    /// Loads the bundled script and starts the rehearsal with the user playing
+    /// the role identified by `userRoleId`. Drives the state machine forward
+    /// automatically until completion (or until the user calls `stop()`).
+    public func startRehearsal(as userRoleId: String) {
+        cancelOngoingWork()
+        phase = .loading
+        liveTranscription = ""
+
+        currentTask = Task {
+            do {
+                // 1. Load script from the bundled JSON (via the repository port).
+                let loaded = try await scriptRepository.loadDefaultScript()
+
+                // 2. Validate the role exists in the script.
+                guard loaded.roles.contains(where: { $0.id == userRoleId }) else {
+                    phase = .failed(message: "Role '\(userRoleId)' not found in script.")
+                    return
+                }
+
+                // 3. Rebuild the aggregate so its `userRoleId` reflects who plays now.
+                let scriptForSession = Script(
+                    id: loaded.id,
+                    title: loaded.title,
+                    language: loaded.language,
+                    roles: loaded.roles,
+                    lines: loaded.lines,
+                    userRoleId: userRoleId
+                )
+                self.script = scriptForSession
+                self.currentLine = scriptForSession.orderedLines.first
+                self.phase = .ready
+
+                // 4. Kick off the loop.
+                processNextLine()
+            } catch {
+                phase = .failed(message: "Failed to load script: \(error)")
+            }
+        }
+    }
+
+    /// Decides what to do with the current line:
+    ///   - app's line → speak it via TTS and auto-advance when finished.
+    ///   - user's line → start listening and validate when transcription is final.
+    /// If there is no current line the session is `.finished`.
+    public func processNextLine() {
+        guard let script, let line = currentLine else {
+            phase = .finished
+            return
+        }
+
+        if script.isUserLine(line) {
+            startListening(for: line, in: script)
+        } else {
+            speakAppLine(line, in: script)
+        }
+    }
+
+    /// Public hook to validate a transcription against the current line.
+    /// Exposed so the UI (or tests) can feed transcriptions manually.
+    /// In the normal flow, `startListening` invokes this internally when the
+    /// transcription becomes final.
+    public func validateUserSpeech(transcription: String) {
+        guard let script, let line = currentLine else { return }
+        cancelOngoingWork()
+        phase = .validating
+
+        currentTask = Task {
+            await runValidation(transcription: transcription, line: line, script: script)
+        }
+    }
+
+    /// Aborts any ongoing speech / transcription and resets the phase to `.idle`.
+    public func stop() {
+        cancelOngoingWork()
+        Task {
+            await speaker.stop()
+            await transcriber.stop()
+        }
+        phase = .idle
+        liveTranscription = ""
+    }
+
+    // MARK: - State Machine Steps
+
+    /// App's turn: speak the line, then advance.
+    private func speakAppLine(_ line: ScriptLine, in script: Script) {
+        phase = .appSpeaking
+        liveTranscription = ""
+        cancelOngoingWork()
+
+        currentTask = Task {
+            do {
+                try await speaker.speak(text: line.text, language: script.language)
+                advanceToNextLine()
+            } catch is CancellationError {
+                // The Task was cancelled (e.g. user called stop). Ignore.
+            } catch TextToSpeechError.cancelled {
+                // Same — explicit cancellation from the synthesizer.
+            } catch {
+                phase = .failed(message: "TTS error: \(error)")
+            }
+        }
+    }
+
+    /// User's turn: open the mic, stream partial transcriptions, validate on final.
+    private func startListening(for line: ScriptLine, in script: Script) {
+        phase = .listening
+        liveTranscription = ""
+        cancelOngoingWork()
+
+        currentTask = Task {
+            do {
+                // 1. Ensure permissions (no-op if already granted).
+                try await transcriber.requestPermissions()
+
+                // 2. Open the recognition stream in the script's language.
+                let stream = try await transcriber.startTranscription(language: script.language)
+
+                // 3. Consume partials and validate when the recognizer emits the final result.
+                for try await result in stream {
+                    liveTranscription = result.text
+                    if result.isFinal {
+                        await runValidation(transcription: result.text, line: line, script: script)
+                        break
+                    }
+                }
+            } catch is CancellationError {
+                // Cancelled — nothing to do.
+            } catch {
+                phase = .failed(message: "Transcription error: \(error)")
+            }
+        }
+    }
+
+    /// Computes similarity and either advances or re-listens.
+    /// Threshold check uses `Self.similarityThreshold` (0.80).
+    private func runValidation(transcription: String, line: ScriptLine, script: Script) async {
+        do {
+            let similarity = try await semanticComparator.similarity(
+                between: line.text,
+                and: transcription,
+                language: script.language
+            )
+
+            if similarity >= Self.similarityThreshold {
+                // Accepted: stop the mic and move on.
+                await transcriber.stop()
+                advanceToNextLine()
+            } else {
+                // Not close enough: stop the mic and stay on the current line.
+                // The UI surfaces the mismatch hint via `phase` and decides
+                // when to retry by calling `processNextLine()` again (or `stop()`).
+                await transcriber.stop()
+                phase = .mismatch(similarity: similarity, lastTranscript: transcription)
+            }
+        } catch {
+            phase = .failed(message: "Semantic comparison error: \(error)")
+        }
+    }
+
+    /// Moves the cursor to the next line and re-enters the loop.
+    /// Sets `.finished` when there are no more lines.
+    private func advanceToNextLine() {
+        guard let script, let line = currentLine else {
+            phase = .finished
+            return
+        }
+        if let next = script.nextLine(after: line) {
+            currentLine = next
+            processNextLine()
+        } else {
+            currentLine = nil
+            phase = .finished
+        }
+    }
+
+    private func cancelOngoingWork() {
+        currentTask?.cancel()
+        currentTask = nil
+    }
+}
