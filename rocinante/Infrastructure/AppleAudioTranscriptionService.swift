@@ -14,7 +14,11 @@ import Speech
 public actor AppleAudioTranscriptionService: AudioTranscriptionService {
 
     private let audioEngine = AVAudioEngine()
-    private var recognizer: SFSpeechRecognizer?
+    /// Cached recognizer, keyed by BCP-47 language. `SFSpeechRecognizer`
+    /// initialization is not free (~50ms on first call for a locale) and it
+    /// carries model state internally — reusing it across sessions is a
+    /// noticeable win in perceived responsiveness.
+    private var recognizerCache: [String: SFSpeechRecognizer] = [:]
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private var continuation: AsyncThrowingStream<TranscriptionResult, Error>.Continuation?
@@ -53,8 +57,15 @@ public actor AppleAudioTranscriptionService: AudioTranscriptionService {
     ) async throws -> AsyncThrowingStream<TranscriptionResult, Error> {
         await teardown()
 
-        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: language)) else {
-            throw AudioTranscriptionError.unsupportedLanguage(language)
+        let recognizer: SFSpeechRecognizer
+        if let cached = recognizerCache[language] {
+            recognizer = cached
+        } else {
+            guard let fresh = SFSpeechRecognizer(locale: Locale(identifier: language)) else {
+                throw AudioTranscriptionError.unsupportedLanguage(language)
+            }
+            recognizerCache[language] = fresh
+            recognizer = fresh
         }
         guard recognizer.isAvailable else {
             throw AudioTranscriptionError.recognizerUnavailable
@@ -67,10 +78,16 @@ public actor AppleAudioTranscriptionService: AudioTranscriptionService {
         request.requiresOnDeviceRecognition = true
         request.shouldReportPartialResults = true
 
+        // Use `.playAndRecord` so TTS output and mic input can share the
+        // same active session — no hardware renegotiation between phases.
         let session = AVAudioSession.sharedInstance()
         do {
-            try session.setCategory(.record, mode: .measurement, options: .duckOthers)
-            try session.setActive(true, options: .notifyOthersOnDeactivation)
+            try session.setCategory(
+                .playAndRecord,
+                mode: .spokenAudio,
+                options: [.duckOthers, .defaultToSpeaker, .allowBluetoothHFP]
+            )
+            try session.setActive(true)
         } catch {
             throw AudioTranscriptionError.audioEngineFailure(underlying: error)
         }
@@ -99,7 +116,6 @@ public actor AppleAudioTranscriptionService: AudioTranscriptionService {
             Task { await self.handle(result: result, error: error) }
         }
 
-        self.recognizer = recognizer
         self.request = request
         self.task = task
         self.continuation = continuation
@@ -170,9 +186,9 @@ public actor AppleAudioTranscriptionService: AudioTranscriptionService {
         task?.cancel()
         continuation?.finish()
         cleanup()
-        // Release the audio session so the next consumer (e.g. TTS playback)
-        // can switch the category to `.playback` without contention.
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        // NOTE: intentionally NOT deactivating the audio session here.
+        // Both TTS and STT share `.playAndRecord`, so leaving it active
+        // avoids the ~100-200ms hardware renegotiation on the next phase.
     }
 
     private func cleanup() {
@@ -180,7 +196,7 @@ public actor AppleAudioTranscriptionService: AudioTranscriptionService {
         silenceTask = nil
         request = nil
         task = nil
-        recognizer = nil
         continuation = nil
+        // NOTE: recognizerCache is intentionally preserved across sessions.
     }
 }

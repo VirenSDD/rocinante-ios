@@ -138,6 +138,21 @@ public final class RehearsalViewModel {
         }
     }
 
+    /// Skips the current line and advances to the next, whatever state the
+    /// session is in. Meant for edge cases the recognizer can't resolve
+    /// (e.g. the "Mindanao vs. Mandanao" pun where two nearly-homophone
+    /// words are essential to the line and STT can't tell them apart).
+    /// Does NOT count as a successful attempt — it's an escape hatch.
+    public func skipCurrentLine() {
+        guard script != nil, currentLine != nil else { return }
+        cancelOngoingWork()
+        Task { [speaker, transcriber] in
+            await speaker.stop()
+            await transcriber.stop()
+        }
+        advanceToNextLine()
+    }
+
     /// Clears the current session and returns to the catalog picker.
     /// Preserves `availableScripts` so the user doesn't wait for a re-fetch.
     public func returnToCatalog() {
