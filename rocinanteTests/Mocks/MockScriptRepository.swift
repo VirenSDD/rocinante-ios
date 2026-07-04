@@ -13,15 +13,34 @@ final class MockScriptRepository: ScriptRepository, @unchecked Sendable {
     var scriptToReturn: Script
     var errorToThrow: Error?
 
-    private(set) var loadCallCount = 0
+    private(set) var availableScriptsCallCount = 0
+    private(set) var loadScriptCallCount = 0
+    private(set) var loadScriptRequestedIds: [String] = []
 
     init(scriptToReturn: Script) {
         self.scriptToReturn = scriptToReturn
     }
 
-    func loadDefaultScript() async throws -> Script {
-        loadCallCount += 1
+    func availableScripts() async throws -> [ScriptSummary] {
+        availableScriptsCallCount += 1
         if let errorToThrow { throw errorToThrow }
+        return [
+            ScriptSummary(
+                id: scriptToReturn.id,
+                title: scriptToReturn.title,
+                language: scriptToReturn.language,
+                roles: scriptToReturn.roles
+            )
+        ]
+    }
+
+    func loadScript(id: String) async throws -> Script {
+        loadScriptCallCount += 1
+        loadScriptRequestedIds.append(id)
+        if let errorToThrow { throw errorToThrow }
+        guard id == scriptToReturn.id else {
+            throw ScriptRepositoryError.notFound
+        }
         return scriptToReturn
     }
 }

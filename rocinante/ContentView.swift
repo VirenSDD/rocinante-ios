@@ -21,6 +21,10 @@ struct ContentView: View {
 
     var body: some View {
         RehearsalView(viewModel: viewModel)
+            .task {
+                // Populate the catalog on first appear so the picker is ready.
+                await viewModel.loadCatalog()
+            }
     }
 }
 

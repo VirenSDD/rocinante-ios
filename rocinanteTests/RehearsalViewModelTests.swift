@@ -95,11 +95,11 @@ final class RehearsalViewModelTests: XCTestCase {
         let listeningStarted = expectation(description: "Listening session started")
         sut.transcriber.onStart = { _ in listeningStarted.fulfill() }
 
-        sut.viewModel.startRehearsal(as: "quijote")
+        sut.viewModel.startRehearsal(scriptId: "test-script", as: "quijote")
 
         await fulfillment(of: [listeningStarted], timeout: 1.0)
 
-        XCTAssertEqual(sut.repository.loadCallCount, 1)
+        XCTAssertEqual(sut.repository.loadScriptCallCount, 1)
         XCTAssertNotNil(sut.viewModel.script)
         XCTAssertEqual(sut.viewModel.script?.id, "test-script")
         XCTAssertEqual(sut.viewModel.script?.title, "Test Scene")
@@ -117,7 +117,7 @@ final class RehearsalViewModelTests: XCTestCase {
         let ttsCalled = expectation(description: "TTS speak called")
         sut.speaker.onSpeak = { _, _ in ttsCalled.fulfill() }
 
-        sut.viewModel.startRehearsal(as: "sancho")
+        sut.viewModel.startRehearsal(scriptId: "test-script", as: "sancho")
 
         await fulfillment(of: [ttsCalled], timeout: 1.0)
 
@@ -143,7 +143,7 @@ final class RehearsalViewModelTests: XCTestCase {
             if text == "Línea dos" { nextLineSpoken.fulfill() }
         }
 
-        sut.viewModel.startRehearsal(as: "quijote")
+        sut.viewModel.startRehearsal(scriptId: "test-script", as: "quijote")
         await fulfillment(of: [listeningStarted], timeout: 1.0)
 
         // Simulate the user finishing their line.
@@ -171,7 +171,7 @@ final class RehearsalViewModelTests: XCTestCase {
         let listeningStarted = expectation(description: "Audio listening started")
         sut.transcriber.onStart = { _ in listeningStarted.fulfill() }
 
-        sut.viewModel.startRehearsal(as: "quijote")
+        sut.viewModel.startRehearsal(scriptId: "test-script", as: "quijote")
         await fulfillment(of: [listeningStarted], timeout: 1.0)
 
         sut.transcriber.emit(text: "algo distinto", isFinal: true)

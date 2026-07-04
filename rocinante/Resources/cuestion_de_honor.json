@@ -1,0 +1,409 @@
+{
+  "id": "script-cuestion-honor-001",
+  "title": "Una cuestion de honor",
+  "language": "es-ES",
+  "userRoleId": "marido",
+  "roles": [
+    { "id": "marido", "name": "Marido" },
+    { "id": "mujer", "name": "Mujer" },
+    { "id": "amante", "name": "Amante" }
+  ],
+  "lines": [
+    {
+      "id": "l1",
+      "roleId": "marido",
+      "text": "¡María! ¡María! ¿Quién es éste? ¡María, no te hagas la dormida, coño!",
+      "order": 0
+    },
+    {
+      "id": "l2",
+      "roleId": "mujer",
+      "text": "¿Qué pasa? ¿Qué hora es? ¿Qué haces aquí? ¿Pero tú no estabas en Barcelona?",
+      "order": 1
+    },
+    {
+      "id": "l3",
+      "roleId": "marido",
+      "text": "¡No estoy en Barcelona, estoy aquí, leches!",
+      "order": 2
+    },
+    {
+      "id": "l4",
+      "roleId": "mujer",
+      "text": "¡Calla, que le vas a despertar!",
+      "order": 3
+    },
+    {
+      "id": "l5",
+      "roleId": "marido",
+      "text": "¿Que le voy a despertar? ¿Le voy a despertar...? ¡Lo que voy a hacer es tirarle por la ventana! ",
+      "order": 4
+    },
+    {
+      "id": "l6",
+      "roleId": "marido",
+      "text": "¡Eh tú, despierta ya, coño! Está como un tronco el tío...",
+      "order": 5
+    },
+    {
+      "id": "l7",
+      "roleId": "mujer",
+      "text": "Es que toma pastillas para dormir.",
+      "order": 6
+    },
+    {
+      "id": "l8",
+      "roleId": "marido",
+      "text": "¡Lo mato! ¡Te juro que lo mato! ¡Y a ti también! ¿Dónde hay un cuchillo?",
+      "order": 7
+    },
+    {
+      "id": "l9",
+      "roleId": "mujer",
+      "text": "Juan, despierta.",
+      "order": 8
+    },
+    {
+      "id": "l10",
+      "roleId": "amante",
+      "text": "Estoy despierto. Me he hecho el dormido porque no sabía qué hacer. Dice que va a buscar un cuchillo. ¿Quién es ese tío?",
+      "order": 9
+    },
+    {
+      "id": "l11",
+      "roleId": "mujer",
+      "text": "Mi marido.",
+      "order": 10
+    },
+    {
+      "id": "l12",
+      "roleId": "amante",
+      "text": "¿Tu marido? ¿Estás casada y tienes un marido y no me dices nada? No me digas que ésta es su casa, y su cama...",
+      "order": 11
+    },
+    {
+      "id": "l13",
+      "roleId": "amante",
+      "text": "¿Que sí? ¿Que es su casa...?",
+      "order": 12
+    },
+    {
+      "id": "l14",
+      "roleId": "amante",
+      "text": "¡Y cómo no me has dicho que podía venir tu marido! ¿Qué piso es éste?",
+      "order": 13
+    },
+    {
+      "id": "l15",
+      "roleId": "mujer",
+      "text": "Un séptimo ¿No te acuerdas cuando vinimos?",
+      "order": 14
+    },
+    {
+      "id": "l16",
+      "roleId": "amante",
+      "text": "No me acuerdo ahora ni de cómo me llamo... ¡Un séptimo! ¿La puerta...?",
+      "order": 15
+    },
+    {
+      "id": "l17",
+      "roleId": "mujer",
+      "text": "Hay que pasar por ahí delante, y está él.",
+      "order": 16
+    },
+    {
+      "id": "l18",
+      "roleId": "amante",
+      "text": "Otra salida no habrá, ¿verdad?",
+      "order": 17
+    },
+    {
+      "id": "l19",
+      "roleId": "mujer",
+      "text": "Como no te vayas volando...",
+      "order": 18
+    },
+    {
+      "id": "l20",
+      "roleId": "marido",
+      "text": "¡De aquí no sale nadie! ¡A ver qué pasa ahora! ¡Coño!",
+      "order": 19
+    },
+    {
+      "id": "l21",
+      "roleId": "amante",
+      "text": "¡Oiga, que esto no es lo que parece, no vaya a pensar que...!",
+      "order": 20
+    },
+    {
+      "id": "l22",
+      "roleId": "marido",
+      "text": "¿Que no vaya a pensar? ¿Pero tú te crees que yo soy gilipollas? ¡Estabas metido en la cama con mi mujer, te estás poniendo los pantalones, y me dices que no vaya a pensar...!",
+      "order": 21
+    },
+    {
+      "id": "l23",
+      "roleId": "amante",
+      "text": "Yo no sabía que era su mujer, se lo juro. Si lo llego a saber no vengo. O sea, que ha sido sin intención... Estas cosas pasan a veces...",
+      "order": 22
+    },
+    {
+      "id": "l24",
+      "roleId": "marido",
+      "text": "¡No pasan, joder, no pasan! ¡Por lo menos a mí no me pasan! ¿Pero este tío quién es?",
+      "order": 23
+    },
+    {
+      "id": "l25",
+      "roleId": "mujer",
+      "text": "Un compañero de trabajo...",
+      "order": 24
+    },
+    {
+      "id": "l26",
+      "roleId": "marido",
+      "text": "¿Un compañero de trabajo? ¡Y qué coño hace en mi cama con mi mujer!",
+      "order": 25
+    },
+    {
+      "id": "l27",
+      "roleId": "amante",
+      "text": "Ya le digo, una equivocación...",
+      "order": 26
+    },
+    {
+      "id": "l28",
+      "roleId": "mujer",
+      "text": "Déjalo, no te esfuerces. No lo va a entender... Se lo toma todo siempre a la tremenda.",
+      "order": 27
+    },
+    {
+      "id": "l29",
+      "roleId": "marido",
+      "text": "¡Pero qué es lo que tengo yo que entender, a ver! ¿Es que no veo perfectamente claro lo que ha pasado hoy aquí?",
+      "order": 28
+    },
+    {
+      "id": "l30",
+      "roleId": "mujer",
+      "text": "Se ha enterado que su mujer está con otro, ¿comprendes? Estaba deprimido, y vino a hablar conmigo. Y hablando, hablando... se le hizo tarde... Al fin y al cabo, tú también tienes algo que ver en esto, digo yo.",
+      "order": 29
+    },
+    {
+      "id": "l31",
+      "roleId": "marido",
+      "text": "¿Yo? ¿Qué tengo yo que ver con que a este cabrón le engañe su mujer? Yo lo único que tengo que hacer es matarle ahora mismo.",
+      "order": 30
+    },
+    {
+      "id": "l32",
+      "roleId": "mujer",
+      "text": "Qué perra has cogido. Que te apellides Calderón no quiere decir que estemos en una comedia de capa y espada. Esas cosas pasaban antes porque no había televisión.",
+      "order": 31
+    },
+    {
+      "id": "l33",
+      "roleId": "marido",
+      "text": "¿Pero tú quieres que te mate a ti también? ¿Es eso lo que quieres?",
+      "order": 32
+    },
+    {
+      "id": "l34",
+      "roleId": "mujer",
+      "text": "Mira, tengamos la fiesta en paz. Sé perfectamente por qué has ido tú hoy a Barcelona, hoy y todos los viernes del año, así que es mejor dejarlo. ¿No te parece?",
+      "order": 33
+    },
+    {
+      "id": "l35",
+      "roleId": "marido",
+      "text": "¿Y eso qué tiene que ver?",
+      "order": 34
+    },
+    {
+      "id": "l36",
+      "roleId": "amante",
+      "text": "Si no os importa yo me voy... Así podéis hablar más libremente de vuestras cosas...",
+      "order": 35
+    },
+    {
+      "id": "l37",
+      "roleId": "marido",
+      "text": "¡Tú te quedas! ¡Y si te vas, te vas por la ventana! ¿Se puede saber a qué viene ahora eso de Barcelona, qué tiene que ver con esto?",
+      "order": 36
+    },
+    {
+      "id": "l38",
+      "roleId": "mujer",
+      "text": "Calderón, tu puente aéreo termina directamente en una cama del hotel Mindanao aquí en Madrid, cuatro calles más arriba de esta casa.",
+      "order": 37
+    },
+    {
+      "id": "l39",
+      "roleId": "marido",
+      "text": "¡Eso no es verdad!",
+      "order": 38
+    },
+    {
+      "id": "l40",
+      "roleId": "mujer",
+      "text": "¿Ah no? Pregúntaselo a la mujer de éste, a Ana... ..a ver si no está ahí el hotel Mindanao.",
+      "order": 39
+    },
+    {
+      "id": "l41",
+      "roleId": "amante",
+      "text": "¿A mi mujer? ¿Qué tiene que ver Ana con donde está un hotel...?",
+      "order": 40
+    },
+    {
+      "id": "l42",
+      "roleId": "mujer",
+      "text": "Todo tiene que ver en esta vida. Desde las estrellas y los horóscopos, al viento de los ciclones. ¿A que no sabías que las pirámides de Egipto están construidas con la misma orientación que las pagodas chinas? Me voy a hacer un té.",
+      "order": 41
+    },
+    {
+      "id": "l43",
+      "roleId": "amante",
+      "text": "Que con este lío de pirámides y pagodas yo no me entero de nada... O sea, a ver si me entero yo... Ana y tú... entonces eres el tío... no me lo puedo creer...",
+      "order": 42
+    },
+    {
+      "id": "l44",
+      "roleId": "marido",
+      "text": "¿Ana Pacheco es tu...? ¿Tú eres el...?",
+      "order": 43
+    },
+    {
+      "id": "l45",
+      "roleId": "amante",
+      "text": "¡Ay mecagüen la madre que te...! ¡Es para matarte!",
+      "order": 44
+    },
+    {
+      "id": "l46",
+      "roleId": "marido",
+      "text": "No te pongas así, hombre.",
+      "order": 45
+    },
+    {
+      "id": "l47",
+      "roleId": "amante",
+      "text": "¿Que no me ponga así? O sea, que mi mujer lleva acostándose contigo un año y tú me dices que no me ponga así. ¿Y cómo quieres que me ponga? ¿Que baile?",
+      "order": 46
+    },
+    {
+      "id": "l48",
+      "roleId": "marido",
+      "text": "También tú te estabas acostando con la mía...",
+      "order": 47
+    },
+    {
+      "id": "l49",
+      "roleId": "amante",
+      "text": "¡Sí, pero una vez sola! ¡No un año!",
+      "order": 48
+    },
+    {
+      "id": "l50",
+      "roleId": "marido",
+      "text": "Entonces yo te mato a ti una sola vez, y luego tú a mí varias.",
+      "order": 49
+    },
+    {
+      "id": "l51",
+      "roleId": "amante",
+      "text": "¡Oye, no estoy para bromas! ¡Esta tía...! ¡Me deja, me engaña...! ¡Y ahora resulta que es con este tío...",
+      "order": 50
+    },
+    {
+      "id": "l52",
+      "roleId": "marido",
+      "text": "Pues tú no sabes el trago que es entrar en tu dormitorio y encontraros como os he encontrado yo, ahí juntos a los dos, desnudos en mi cama...",
+      "order": 51
+    },
+    {
+      "id": "l53",
+      "roleId": "amante",
+      "text": "Si me hubiera pasado a mí no sé lo que hubiera hecho... ¡Dios mío! No quiero ni pensarlo.",
+      "order": 52
+    },
+    {
+      "id": "l54",
+      "roleId": "marido",
+      "text": "Por eso había cogido yo el cuchillo.",
+      "order": 53
+    },
+    {
+      "id": "l55",
+      "roleId": "amante",
+      "text": "¡Dámelo! ¡Trae! ¡Dame el cuchillo!",
+      "order": 54
+    },
+    {
+      "id": "l56",
+      "roleId": "marido",
+      "text": "¡Oye, no irás a...!",
+      "order": 55
+    },
+    {
+      "id": "l57",
+      "roleId": "amante",
+      "text": "¡Trae! ¡Ay, joder!",
+      "order": 56
+    },
+    {
+      "id": "l58",
+      "roleId": "marido",
+      "text": "¿A ver? Te has hecho un corte. Espera, que te pongo algo... ¡María! ¡Trae una tirita, que se ha cortado éste! Yo creo que había aquí alguna... ¡Serás hijo de puta! ¿Esto qué es, eh?",
+      "order": 57
+    },
+    {
+      "id": "l59",
+      "roleId": "amante",
+      "text": "¿Y tú con mi mujer, en el Mandanao?",
+      "order": 58
+    },
+    {
+      "id": "l60",
+      "roleId": "marido",
+      "text": "¡Mindanao, no Mandanao!",
+      "order": 59
+    },
+    {
+      "id": "l61",
+      "roleId": "amante",
+      "text": "¡Es igual!",
+      "order": 60
+    },
+    {
+      "id": "l62",
+      "roleId": "marido",
+      "text": "¡No, no es igual, es con \"i\", no con \"a\"!",
+      "order": 61
+    },
+    {
+      "id": "l63",
+      "roleId": "amante",
+      "text": "¡Dame eso que es mío!",
+      "order": 62
+    },
+    {
+      "id": "l64",
+      "roleId": "marido",
+      "text": "¡Ay, me he cortado...!",
+      "order": 63
+    },
+    {
+      "id": "l65",
+      "roleId": "amante",
+      "text": "Perdona... ¿Te has hecho mucho?...",
+      "order": 64
+    },
+    {
+      "id": "l66",
+      "roleId": "mujer",
+      "text": "¿Para quién es la tirita...? La próxima vez cortaros en el cuello, y bien fuerte a ser posible. Acabo de hablar con Ana por teléfono, y hemos decidido que me voy a vivir a su casa con ella. Somos amigas desde hace un montón de tiempo. Desde la universidad, cuando estudiábamos juntas. Vosotros os podéis quedar aquí juntos si queréis, clavándoos el cuchillo el uno al otro y poniéndoos tiritas. En la época del otro Calderón, por lo menos, los hombres se mataban de verdad.",
+      "order": 65
+    }
+  ]
+}

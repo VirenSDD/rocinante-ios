@@ -56,6 +56,9 @@ public final class RehearsalViewModel {
     public private(set) var script: Script?
     public private(set) var currentLine: ScriptLine?
     public private(set) var liveTranscription: String = ""
+    /// Catalog of scripts offered by the repository. Empty until `loadCatalog()`
+    /// resolves. The UI shows the picker when `script == nil` and this is populated.
+    public private(set) var availableScripts: [ScriptSummary] = []
 
     // MARK: - Dependencies (injected via protocols)
 
@@ -84,18 +87,29 @@ public final class RehearsalViewModel {
 
     // MARK: - Public API
 
-    /// Loads the bundled script and starts the rehearsal with the user playing
-    /// the role identified by `userRoleId`. Drives the state machine forward
-    /// automatically until completion (or until the user calls `stop()`).
-    public func startRehearsal(as userRoleId: String) {
+    /// Loads the list of scripts offered by the repository into `availableScripts`.
+    /// Typical entry point when the app first appears — the view calls this from
+    /// its `.task { … }` modifier.
+    public func loadCatalog() async {
+        do {
+            availableScripts = try await scriptRepository.availableScripts()
+        } catch {
+            phase = .failed(message: "Failed to load catalog: \(error)")
+        }
+    }
+
+    /// Loads the script identified by `scriptId` and starts the rehearsal with
+    /// the user playing `userRoleId`. Atomic: picks script + role in one call so
+    /// the UI can just wire two taps into it.
+    public func startRehearsal(scriptId: String, as userRoleId: String) {
         cancelOngoingWork()
         phase = .loading
         liveTranscription = ""
 
         currentTask = Task {
             do {
-                // 1. Load script from the bundled JSON (via the repository port).
-                let loaded = try await scriptRepository.loadDefaultScript()
+                // 1. Fetch the full aggregate from the repository.
+                let loaded = try await scriptRepository.loadScript(id: scriptId)
 
                 // 2. Validate the role exists in the script.
                 guard loaded.roles.contains(where: { $0.id == userRoleId }) else {
@@ -122,6 +136,20 @@ public final class RehearsalViewModel {
                 phase = .failed(message: "Failed to load script: \(error)")
             }
         }
+    }
+
+    /// Clears the current session and returns to the catalog picker.
+    /// Preserves `availableScripts` so the user doesn't wait for a re-fetch.
+    public func returnToCatalog() {
+        cancelOngoingWork()
+        Task {
+            await speaker.stop()
+            await transcriber.stop()
+        }
+        script = nil
+        currentLine = nil
+        liveTranscription = ""
+        phase = .idle
     }
 
     /// Decides what to do with the current line:
@@ -195,6 +223,8 @@ public final class RehearsalViewModel {
         cancelOngoingWork()
 
         currentTask = Task {
+            var lastNonEmptyPartial = ""
+            var shouldReopenForEmptyResult = false
             do {
                 // 1. Ensure permissions (no-op if already granted).
                 try await transcriber.requestPermissions()
@@ -202,11 +232,25 @@ public final class RehearsalViewModel {
                 // 2. Open the recognition stream in the script's language.
                 let stream = try await transcriber.startTranscription(language: script.language)
 
-                // 3. Consume partials and validate when the recognizer emits the final result.
+                // 3. Consume partials. Keep a copy of the last non-empty partial
+                //    because the on-device recognizer sometimes emits its
+                //    `isFinal` with an empty string after `endAudio()`, losing
+                //    the last good transcript otherwise.
                 for try await result in stream {
-                    liveTranscription = result.text
+                    let trimmed = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty {
+                        lastNonEmptyPartial = trimmed
+                        liveTranscription = result.text
+                    }
                     if result.isFinal {
-                        await runValidation(transcription: result.text, line: line, script: script)
+                        let textToValidate = trimmed.isEmpty ? lastNonEmptyPartial : trimmed
+                        if textToValidate.isEmpty {
+                            // Truly nothing was captured — re-open the mic.
+                            shouldReopenForEmptyResult = true
+                        } else {
+                            liveTranscription = textToValidate
+                            await runValidation(transcription: textToValidate, line: line, script: script)
+                        }
                         break
                     }
                 }
@@ -214,6 +258,10 @@ public final class RehearsalViewModel {
                 // Cancelled — nothing to do.
             } catch {
                 phase = .failed(message: "Transcription error: \(error)")
+                return
+            }
+            if shouldReopenForEmptyResult {
+                startListening(for: line, in: script)
             }
         }
     }

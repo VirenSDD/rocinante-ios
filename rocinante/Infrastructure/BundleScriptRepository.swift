@@ -2,23 +2,57 @@
 //  BundleScriptRepository.swift
 //  rocinante
 //
-//  Concrete `ScriptRepository` that reads a JSON file shipped in the app bundle.
+//  Concrete `ScriptRepository` that reads JSON files shipped in the app bundle.
+//  Resource names are injectable so tests and future callers can bring their
+//  own catalog.
 //
 
 import Foundation
 
 public struct BundleScriptRepository: ScriptRepository {
 
-    private let resourceName: String
+    private let resourceNames: [String]
     private let bundle: Bundle
 
-    public init(resourceName: String = "sample_script", bundle: Bundle = .main) {
-        self.resourceName = resourceName
+    public init(
+        resourceNames: [String] = ["sample_script", "cuestion_de_honor"],
+        bundle: Bundle = .main
+    ) {
+        self.resourceNames = resourceNames
         self.bundle = bundle
     }
 
-    public func loadDefaultScript() async throws -> Script {
-        guard let url = bundle.url(forResource: resourceName, withExtension: "json") else {
+    public func availableScripts() async throws -> [ScriptSummary] {
+        // Load each resource, skipping any that fail to decode so a single
+        // broken file doesn't take down the whole catalog. In production we'd
+        // pipe those errors to a logger; for now silent skip is acceptable.
+        var summaries: [ScriptSummary] = []
+        for name in resourceNames {
+            guard let script = try? loadFromResource(name: name) else { continue }
+            summaries.append(
+                ScriptSummary(
+                    id: script.id,
+                    title: script.title,
+                    language: script.language,
+                    roles: script.roles
+                )
+            )
+        }
+        return summaries
+    }
+
+    public func loadScript(id: String) async throws -> Script {
+        for name in resourceNames {
+            guard let script = try? loadFromResource(name: name) else { continue }
+            if script.id == id { return script }
+        }
+        throw ScriptRepositoryError.notFound
+    }
+
+    // MARK: - Private
+
+    private func loadFromResource(name: String) throws -> Script {
+        guard let url = bundle.url(forResource: name, withExtension: "json") else {
             throw ScriptRepositoryError.notFound
         }
         do {

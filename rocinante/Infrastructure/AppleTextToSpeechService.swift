@@ -28,6 +28,19 @@ public nonisolated final class AppleTextToSpeechService: NSObject, TextToSpeechS
             throw TextToSpeechError.unsupportedLanguage(language)
         }
 
+        // Configure the audio session for playback before speaking. The
+        // transcription service may have just left it in `.record` mode,
+        // which prevents TTS output from reaching the speaker.
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+            try session.setActive(true)
+        } catch {
+            // Non-fatal: continue and let the synthesizer try. Worst case the
+            // audio just won't be audible — caller already gets `.cancelled`
+            // / `.synthesisFailed` semantics if anything else breaks.
+        }
+
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = voice
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate

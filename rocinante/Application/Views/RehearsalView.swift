@@ -2,7 +2,8 @@
 //  RehearsalView.swift
 //  rocinante
 //
-//  Minimalist SwiftUI view that renders the rehearsal session.
+//  Minimalist SwiftUI view that renders either the script catalog (when no
+//  script is selected) or the active rehearsal session (once one is picked).
 //  Owns no domain logic — only reads `RehearsalViewModel` state and forwards
 //  user intents back to it.
 //
@@ -14,6 +15,93 @@ struct RehearsalView: View {
     let viewModel: RehearsalViewModel
 
     var body: some View {
+        Group {
+            if viewModel.script == nil {
+                catalogScreen
+            } else {
+                rehearsalScreen
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(.systemBackground))
+    }
+
+    // MARK: - Catalog
+
+    @ViewBuilder private var catalogScreen: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Rocinante")
+                    .font(.title2)
+                    .fontWeight(.semibold)
+                Text("Elige un guion y el papel que quieres interpretar")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+
+            if case let .failed(message) = viewModel.phase {
+                errorCard(message: message)
+            }
+
+            if viewModel.availableScripts.isEmpty {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Cargando catálogo…")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.top, 8)
+            } else {
+                ScrollView {
+                    VStack(spacing: 16) {
+                        ForEach(viewModel.availableScripts) { summary in
+                            catalogCard(summary: summary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func catalogCard(summary: ScriptSummary) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(summary.title)
+                .font(.headline)
+                .multilineTextAlignment(.leading)
+
+            Text(summary.language.uppercased())
+                .font(.caption2)
+                .fontWeight(.semibold)
+                .foregroundStyle(.secondary)
+
+            Divider()
+
+            Text("Interpretar como:")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(summary.roles) { role in
+                        Button {
+                            viewModel.startRehearsal(scriptId: summary.id, as: role.id)
+                        } label: {
+                            Text(role.name).font(.callout)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    // MARK: - Rehearsal
+
+    @ViewBuilder private var rehearsalScreen: some View {
         VStack(alignment: .leading, spacing: 24) {
             header
             phaseBadge
@@ -21,12 +109,7 @@ struct RehearsalView: View {
             Spacer()
             primaryAction
         }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(.systemBackground))
     }
-
-    // MARK: - Header
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -40,8 +123,6 @@ struct RehearsalView: View {
             }
         }
     }
-
-    // MARK: - Phase badge
 
     private var phaseBadge: some View {
         HStack(spacing: 8) {
@@ -96,10 +177,10 @@ struct RehearsalView: View {
         }
     }
 
-    // MARK: - Line card
-
     @ViewBuilder private var lineCard: some View {
-        if let line = viewModel.currentLine, let script = viewModel.script {
+        if case let .failed(message) = viewModel.phase {
+            errorCard(message: message)
+        } else if let line = viewModel.currentLine, let script = viewModel.script {
             VStack(alignment: .leading, spacing: 12) {
                 Text(script.role(of: line)?.name ?? "—")
                     .font(.caption)
@@ -137,23 +218,48 @@ struct RehearsalView: View {
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
-        } else if case let .failed(message) = viewModel.phase {
-            Text(message)
-                .font(.footnote)
-                .foregroundStyle(.red)
         }
     }
 
-    // MARK: - Primary action
+    private func errorCard(message: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Detalle del error")
+                .font(.caption)
+                .fontWeight(.semibold)
+                .foregroundStyle(.red)
+                .textCase(.uppercase)
+
+            Text(message)
+                .font(.callout)
+                .foregroundStyle(.primary)
+                .textSelection(.enabled)
+                .multilineTextAlignment(.leading)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(Color.red.opacity(0.3), lineWidth: 1)
+        )
+    }
 
     @ViewBuilder private var primaryAction: some View {
         switch viewModel.phase {
-        case .idle, .ready, .finished, .failed:
-            Button {
-                viewModel.startRehearsal(as: "quijote")
+        case .idle, .ready:
+            // Transitional; only shows the exit affordance.
+            Button(role: .destructive) {
+                viewModel.returnToCatalog()
             } label: {
-                actionLabel(viewModel.phase == .finished ? "Ensayar de nuevo" : "Empezar ensayo",
-                            icon: "play.fill")
+                actionLabel("Volver al catálogo", icon: "chevron.left")
+            }
+            .buttonStyle(.bordered)
+
+        case .finished, .failed:
+            Button {
+                viewModel.returnToCatalog()
+            } label: {
+                actionLabel("Volver al catálogo", icon: "chevron.left")
             }
             .buttonStyle(.borderedProminent)
 
@@ -167,18 +273,36 @@ struct RehearsalView: View {
                 .buttonStyle(.borderedProminent)
 
                 Button(role: .destructive) {
-                    viewModel.stop()
+                    viewModel.returnToCatalog()
                 } label: {
                     actionLabel("Salir", icon: "stop.fill")
                 }
                 .buttonStyle(.bordered)
             }
 
-        case .appSpeaking, .listening, .validating, .loading:
+        case .listening:
+            HStack(spacing: 12) {
+                Button {
+                    viewModel.validateUserSpeech(transcription: viewModel.liveTranscription)
+                } label: {
+                    actionLabel("He terminado", icon: "checkmark")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(viewModel.liveTranscription.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                Button(role: .destructive) {
+                    viewModel.returnToCatalog()
+                } label: {
+                    actionLabel("Salir", icon: "stop.fill")
+                }
+                .buttonStyle(.bordered)
+            }
+
+        case .appSpeaking, .validating, .loading:
             Button(role: .destructive) {
-                viewModel.stop()
+                viewModel.returnToCatalog()
             } label: {
-                actionLabel("Detener", icon: "stop.fill")
+                actionLabel("Salir", icon: "stop.fill")
             }
             .buttonStyle(.bordered)
         }

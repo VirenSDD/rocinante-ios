@@ -19,6 +19,13 @@ public actor AppleAudioTranscriptionService: AudioTranscriptionService {
     private var task: SFSpeechRecognitionTask?
     private var continuation: AsyncThrowingStream<TranscriptionResult, Error>.Continuation?
 
+    /// Silence-detection task: each partial result reschedules it; if it
+    /// fires (no new partials for `silenceTimeout`), the request is closed
+    /// so the recognizer emits its final result. Required because on-device
+    /// recognition does not auto-finalize on natural pauses.
+    private var silenceTask: Task<Void, Never>?
+    private let silenceTimeout: Duration = .milliseconds(1500)
+
     public init() {}
 
     // MARK: - Permissions
@@ -112,15 +119,19 @@ public actor AppleAudioTranscriptionService: AudioTranscriptionService {
 
     private func handle(result: SFSpeechRecognitionResult?, error: Error?) {
         if let result {
+            let text = result.bestTranscription.formattedString
             continuation?.yield(
-                TranscriptionResult(
-                    text: result.bestTranscription.formattedString,
-                    isFinal: result.isFinal
-                )
+                TranscriptionResult(text: text, isFinal: result.isFinal)
             )
             if result.isFinal {
                 continuation?.finish()
                 cleanup()
+            } else if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                // Only arm the silence countdown once we've heard real content.
+                // Skipping empty partials avoids cutting the user off before
+                // they start speaking (the recognizer often emits a few empty
+                // partials while warming up).
+                rescheduleSilenceTimer()
             }
         }
         if let error {
@@ -129,7 +140,28 @@ public actor AppleAudioTranscriptionService: AudioTranscriptionService {
         }
     }
 
+    /// Resets the silence countdown. If no new partial arrives within
+    /// `silenceTimeout`, the audio input is closed so the recognizer
+    /// emits its final result and the stream completes.
+    private func rescheduleSilenceTimer() {
+        silenceTask?.cancel()
+        silenceTask = Task { [weak self, silenceTimeout] in
+            try? await Task.sleep(for: silenceTimeout)
+            guard !Task.isCancelled else { return }
+            await self?.closeAudioInputDueToSilence()
+        }
+    }
+
+    private func closeAudioInputDueToSilence() {
+        // `endAudio()` tells the recognizer there is no more input coming.
+        // It will then deliver the buffered result with `isFinal = true`,
+        // which `handle(result:error:)` forwards to the consumer.
+        request?.endAudio()
+    }
+
     private func teardown() async {
+        silenceTask?.cancel()
+        silenceTask = nil
         if audioEngine.isRunning {
             audioEngine.stop()
             audioEngine.inputNode.removeTap(onBus: 0)
@@ -138,9 +170,14 @@ public actor AppleAudioTranscriptionService: AudioTranscriptionService {
         task?.cancel()
         continuation?.finish()
         cleanup()
+        // Release the audio session so the next consumer (e.g. TTS playback)
+        // can switch the category to `.playback` without contention.
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     private func cleanup() {
+        silenceTask?.cancel()
+        silenceTask = nil
         request = nil
         task = nil
         recognizer = nil

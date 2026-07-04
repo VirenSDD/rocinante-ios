@@ -19,9 +19,13 @@ public struct AppleSemanticComparisonService: SemanticComparisonService {
         and spoken: String,
         language: String
     ) async throws -> Double {
-        let trimmedExpected = expected.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedSpoken = spoken.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedExpected.isEmpty, !trimmedSpoken.isEmpty else {
+        // Normalize both sides before embedding: the on-device speech recognizer
+        // never emits punctuation, so comparing raw script text (with "¡", "¿",
+        // commas, etc.) against a punctuation-less transcript adds noise to the
+        // cosine similarity even when the actor said the exact line.
+        let normalizedExpected = Self.normalize(expected)
+        let normalizedSpoken = Self.normalize(spoken)
+        guard !normalizedExpected.isEmpty, !normalizedSpoken.isEmpty else {
             throw SemanticComparisonError.emptyText
         }
 
@@ -33,8 +37,8 @@ public struct AppleSemanticComparisonService: SemanticComparisonService {
             throw SemanticComparisonError.embeddingUnavailable
         }
 
-        guard let vExpected = embedding.vector(for: trimmedExpected),
-              let vSpoken = embedding.vector(for: trimmedSpoken) else {
+        guard let vExpected = embedding.vector(for: normalizedExpected),
+              let vSpoken = embedding.vector(for: normalizedSpoken) else {
             throw SemanticComparisonError.embeddingUnavailable
         }
 
@@ -42,6 +46,22 @@ public struct AppleSemanticComparisonService: SemanticComparisonService {
     }
 
     // MARK: - Helpers
+
+    /// Prepares text for embedding by removing everything that only lives in
+    /// written form: punctuation, symbols, capitalization and duplicate
+    /// whitespace. Tildes/diacritics are **kept** because they change meaning
+    /// in Spanish ("papa" vs "papá") and `NLEmbedding` uses them.
+    private static func normalize(_ text: String) -> String {
+        let lowered = text.lowercased()
+        let unwanted = CharacterSet.punctuationCharacters.union(.symbols)
+        let stripped = String(
+            String.UnicodeScalarView(lowered.unicodeScalars.filter { !unwanted.contains($0) })
+        )
+        let words = stripped
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+        return words.joined(separator: " ")
+    }
 
     /// Maps a BCP-47 language tag (e.g. "es-ES") to an `NLLanguage`.
     /// Uses only the primary subtag — the regional variant doesn't affect
