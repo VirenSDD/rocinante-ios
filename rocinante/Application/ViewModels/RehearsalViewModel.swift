@@ -89,13 +89,40 @@ public final class RehearsalViewModel {
 
     /// Loads the list of scripts offered by the repository into `availableScripts`.
     /// Typical entry point when the app first appears — the view calls this from
-    /// its `.task { … }` modifier.
+    /// its `.task { … }` modifier. Also used after save/delete to refresh.
     public func loadCatalog() async {
         do {
             availableScripts = try await scriptRepository.availableScripts()
         } catch {
             phase = .failed(message: "Failed to load catalog: \(error)")
         }
+    }
+
+    /// Loads the full aggregate for the given id — used by the catalog when
+    /// the user asks to edit an existing script.
+    public func loadScript(id: String) async -> Script? {
+        do {
+            return try await scriptRepository.loadScript(id: id)
+        } catch {
+            phase = .failed(message: "Failed to load script: \(error)")
+            return nil
+        }
+    }
+
+    /// Deletes a script from the repository and refreshes the catalog.
+    public func deleteScript(id: String) async {
+        do {
+            try await scriptRepository.delete(id: id)
+            await loadCatalog()
+        } catch {
+            phase = .failed(message: "Failed to delete script: \(error)")
+        }
+    }
+
+    /// Exposes the repository so the editor view model can be constructed
+    /// with the same instance without smuggling infrastructure through the UI.
+    public var repository: ScriptRepository {
+        scriptRepository
     }
 
     /// Loads the script identified by `scriptId` and starts the rehearsal with

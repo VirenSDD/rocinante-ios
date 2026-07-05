@@ -16,6 +16,8 @@ final class MockScriptRepository: ScriptRepository, @unchecked Sendable {
     private(set) var availableScriptsCallCount = 0
     private(set) var loadScriptCallCount = 0
     private(set) var loadScriptRequestedIds: [String] = []
+    private(set) var savedScripts: [Script] = []
+    private(set) var deletedIds: [String] = []
 
     init(scriptToReturn: Script) {
         self.scriptToReturn = scriptToReturn
@@ -42,5 +44,15 @@ final class MockScriptRepository: ScriptRepository, @unchecked Sendable {
             throw ScriptRepositoryError.notFound
         }
         return scriptToReturn
+    }
+
+    func save(_ script: Script) async throws {
+        if let errorToThrow { throw errorToThrow }
+        savedScripts.append(script)
+    }
+
+    func delete(id: String) async throws {
+        if let errorToThrow { throw errorToThrow }
+        deletedIds.append(id)
     }
 }

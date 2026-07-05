@@ -2,8 +2,10 @@
 //  SessionView.swift
 //  rocinante
 //
-//  Active rehearsal screen: shows current line, phase indicator, live
-//  transcription (during listening) and context-aware primary actions.
+//  Active rehearsal screen redesigned as a chat conversation. Each role
+//  gets a distinct bubble color, the user's lines land on the right,
+//  everyone else on the left. Auto-scrolls to the current line and
+//  shows live transcription inside the current user bubble.
 //
 
 import SwiftUI
@@ -12,63 +14,117 @@ struct SessionView: View {
 
     let viewModel: RehearsalViewModel
 
+    /// Stable palette of tints for non-user roles. Roles are assigned
+    /// deterministically by their id hash so the same role keeps its
+    /// color across scrolls, re-renders and app launches.
+    private static let rolePalette: [Color] = [
+        .purple, .orange, .indigo, .teal, .pink, .mint, .brown
+    ]
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                subtitle
-                phaseBadge
-                lineCard
+        conversation
+            .safeAreaInset(edge: .bottom) {
+                actionBar
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 12)
+                    .padding(.top, 8)
+                    .background(.bar)
             }
-            .padding(20)
-        }
-        .safeAreaInset(edge: .bottom) {
-            actionBar
-                .padding(.horizontal, 20)
-                .padding(.bottom, 12)
-                .padding(.top, 8)
-                .background(.bar)
-        }
-        .navigationTitle(viewModel.script?.title ?? "")
-        .navigationBarTitleDisplayMode(.inline)
-        // Haptic feedback tied to state transitions. The system respects
-        // "Silence system haptics" and adapts to Reduce Motion.
-        .sensoryFeedback(trigger: viewModel.phase) { oldPhase, newPhase in
-            switch (oldPhase, newPhase) {
-            case (_, .mismatch):
-                // The line didn't pass. Gentle "error" pattern.
-                return .error
-            case (.validating, .appSpeaking),
-                 (.validating, .listening),
-                 (.validating, .finished):
-                // Coming out of validation into any "moving forward" state
-                // means the line was accepted.
-                return .success
-            default:
-                return nil
+            .navigationTitle(viewModel.script?.title ?? "")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 0) {
+                        Text(viewModel.script?.title ?? "")
+                            .font(.headline)
+                        if let role = viewModel.script?.userRole {
+                            Text("Interpretas a \(role.name)")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .sensoryFeedback(trigger: viewModel.phase) { oldPhase, newPhase in
+                switch (oldPhase, newPhase) {
+                case (_, .mismatch):
+                    return .error
+                case (.validating, .appSpeaking),
+                     (.validating, .listening),
+                     (.validating, .finished):
+                    return .success
+                default:
+                    return nil
+                }
+            }
+    }
+
+    // MARK: - Conversation
+
+    @ViewBuilder private var conversation: some View {
+        if case let .failed(message) = viewModel.phase {
+            errorCard(message: message)
+                .padding(20)
+        } else if let script = viewModel.script {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        phaseHeader
+                        ForEach(visibleLines(in: script)) { line in
+                            DialogueBubble(
+                                line: line,
+                                role: script.role(of: line),
+                                isUser: script.isUserLine(line),
+                                isCurrent: line.id == viewModel.currentLine?.id,
+                                tint: tint(for: line.roleId, in: script),
+                                liveTranscription: (line.id == viewModel.currentLine?.id
+                                                    && (viewModel.phase == .listening
+                                                        || viewModel.phase == .validating))
+                                                   ? viewModel.liveTranscription
+                                                   : nil,
+                                mismatchInfo: (line.id == viewModel.currentLine?.id
+                                               ? mismatchDetails
+                                               : nil)
+                            )
+                            .id(line.id)
+                        }
+                        if viewModel.phase == .finished {
+                            finishedBanner
+                                .padding(.top, 8)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 20)
+                }
+                .onChange(of: viewModel.currentLine?.id) { _, newId in
+                    guard let newId else { return }
+                    withAnimation(.easeOut(duration: 0.35)) {
+                        proxy.scrollTo(newId, anchor: .center)
+                    }
+                }
+                .onAppear {
+                    if let id = viewModel.currentLine?.id {
+                        proxy.scrollTo(id, anchor: .center)
+                    }
+                }
             }
         }
     }
 
-    // MARK: - Subtitle
-
-    @ViewBuilder private var subtitle: some View {
-        if let role = viewModel.script?.userRole {
-            HStack(spacing: 6) {
-                Image(systemName: "theatermasks.fill")
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(.secondary)
-                Text("Interpretas a \(role.name)")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("Interpretas a \(role.name)")
+    /// Everything from the first line up to (and including) the current one.
+    /// Upcoming lines are hidden so the actor focuses on progression.
+    private func visibleLines(in script: Script) -> [ScriptLine] {
+        guard let currentLine = viewModel.currentLine,
+              let currentIndex = script.orderedLines.firstIndex(of: currentLine) else {
+            return viewModel.phase == .finished ? script.orderedLines : []
         }
+        return Array(script.orderedLines.prefix(currentIndex + 1))
     }
 
-    // MARK: - Phase badge
+    // MARK: - Phase header (badge above the conversation)
 
-    private var phaseBadge: some View {
+    private var phaseHeader: some View {
         HStack(spacing: 8) {
             Image(systemName: phaseIcon)
                 .symbolRenderingMode(.hierarchical)
@@ -76,79 +132,39 @@ struct SessionView: View {
                 .foregroundStyle(phaseColor)
                 .accessibilityHidden(true)
             Text(phaseLabel)
-                .font(.callout.weight(.medium))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(phaseColor)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
         .background(phaseColor.opacity(0.15), in: Capsule())
+        .frame(maxWidth: .infinity, alignment: .center)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(phaseLabel)
         .accessibilityAddTraits(.updatesFrequently)
     }
 
-    // MARK: - Line card
+    // MARK: - Finished banner
 
-    @ViewBuilder private var lineCard: some View {
-        if case let .failed(message) = viewModel.phase {
-            errorCard(message: message)
-        } else if let line = viewModel.currentLine, let script = viewModel.script {
-            VStack(alignment: .leading, spacing: 14) {
-                if let speaker = script.role(of: line) {
-                    Text(speaker.name)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .textCase(.uppercase)
-                }
-
-                Text(line.text)
-                    .font(.title3)
-                    .fontWeight(.regular)
-                    .foregroundStyle(.primary)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-
-                if viewModel.phase == .listening || viewModel.phase == .validating {
-                    Divider().padding(.top, 2)
-                    transcriptionField
-                }
-
-                if case let .mismatch(similarity, transcript) = viewModel.phase {
-                    Divider().padding(.top, 2)
-                    mismatchDetail(similarity: similarity, transcript: transcript)
-                }
-            }
-            .padding(22)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(accessibilityLabel(for: line, in: script))
-        }
-    }
-
-    private var transcriptionField: some View {
-        let isEmpty = viewModel.liveTranscription.trimmingCharacters(in: .whitespaces).isEmpty
-        return Text(isEmpty ? "Empieza a hablar…" : viewModel.liveTranscription)
-            .font(.body)
-            .italic()
-            .foregroundStyle(isEmpty ? Color.secondary : Color.primary)
-            .accessibilityLabel(isEmpty ? "Esperando tu voz" : "Transcripción: \(viewModel.liveTranscription)")
-            .accessibilityAddTraits(.updatesFrequently)
-    }
-
-    private func mismatchDetail(similarity: Double, transcript: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Escuché: «\(transcript)»")
+    private var finishedBanner: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "checkmark.seal.fill")
+                .font(.largeTitle)
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.green)
+            Text("Ensayo completado")
+                .font(.headline)
+            Text("Buen trabajo. Vuelve al catálogo o repite este guion.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-            Text("Similitud: \(percentString(similarity))")
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Escuché \(transcript). Similitud del \(percentString(similarity)).")
+        .frame(maxWidth: .infinity)
+        .padding(24)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
+
+    // MARK: - Error card
 
     private func errorCard(message: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -178,7 +194,7 @@ struct SessionView: View {
 
     @ViewBuilder private var actionBar: some View {
         switch viewModel.phase {
-        case .idle, .ready, .loading:
+        case .idle, .ready, .loading, .appSpeaking, .validating:
             EmptyView()
 
         case .finished:
@@ -193,7 +209,6 @@ struct SessionView: View {
                 }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
-                .accessibilityHint("Vuelve a empezar este mismo ensayo")
 
                 Button {
                     viewModel.returnToCatalog()
@@ -202,7 +217,6 @@ struct SessionView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
-                .accessibilityHint("Termina el ensayo y vuelve a la lista de guiones")
             }
 
         case .failed:
@@ -213,7 +227,6 @@ struct SessionView: View {
             }
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.capsule)
-            .accessibilityHint("Vuelve a la lista de guiones")
 
         case .mismatch:
             HStack(spacing: 12) {
@@ -224,7 +237,6 @@ struct SessionView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
-                .accessibilityHint("Vuelve a escuchar esta línea")
 
                 skipButton
             }
@@ -243,16 +255,9 @@ struct SessionView: View {
 
                 skipButton
             }
-
-        case .appSpeaking, .validating:
-            EmptyView()
         }
     }
 
-    /// Secondary action offered during the user's turn (and mismatch retry)
-    /// for lines the recognizer can't resolve — e.g. a punchline that
-    /// hinges on distinguishing near-homophones. Does not count as a
-    /// successful attempt; the line is simply skipped and the flow moves on.
     private var skipButton: some View {
         Button {
             viewModel.skipCurrentLine()
@@ -311,16 +316,137 @@ struct SessionView: View {
         }
     }
 
-    // MARK: - Formatting
-
-    private func percentString(_ value: Double) -> String {
-        let clamped = max(0, min(1, value))
-        return String(format: "%.0f%%", clamped * 100)
+    private var mismatchDetails: (similarity: Double, transcript: String)? {
+        if case let .mismatch(similarity, transcript) = viewModel.phase {
+            return (similarity, transcript)
+        }
+        return nil
     }
 
-    private func accessibilityLabel(for line: ScriptLine, in script: Script) -> String {
-        let speaker = script.role(of: line)?.name ?? "Personaje"
-        let ownership = script.isUserLine(line) ? "Tu turno" : "Turno de \(speaker)"
-        return "\(ownership). Línea: \(line.text)"
+    // MARK: - Tint assignment
+
+    private func tint(for roleId: String, in script: Script) -> Color {
+        if roleId == script.userRoleId {
+            return .accentColor
+        }
+        // Deterministic hash of the roleId onto the palette. Same input →
+        // same color across launches (unlike Swift's default `hashValue`
+        // which is randomized per launch; use a stable sum instead).
+        let stableHash = roleId.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }
+        let index = abs(stableHash) % Self.rolePalette.count
+        return Self.rolePalette[index]
+    }
+}
+
+// MARK: - Chat bubble
+
+private struct DialogueBubble: View {
+
+    let line: ScriptLine
+    let role: Role?
+    let isUser: Bool
+    let isCurrent: Bool
+    let tint: Color
+    let liveTranscription: String?
+    let mismatchInfo: (similarity: Double, transcript: String)?
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 4) {
+            if isUser { Spacer(minLength: 40) }
+
+            VStack(alignment: alignment, spacing: 6) {
+                if let role {
+                    Text(role.name)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(tint)
+                        .textCase(.uppercase)
+                        .padding(.horizontal, 6)
+                }
+
+                bubbleContent
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(bubbleBackground)
+                    .overlay(bubbleBorder)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+                if let mismatchInfo, isUser {
+                    mismatchFooter(similarity: mismatchInfo.similarity, transcript: mismatchInfo.transcript)
+                }
+            }
+
+            if !isUser { Spacer(minLength: 40) }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(a11yLabel)
+    }
+
+    private var alignment: HorizontalAlignment { isUser ? .trailing : .leading }
+
+    @ViewBuilder private var bubbleContent: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(line.text)
+                .font(.callout)
+                .foregroundStyle(bubbleTextColor)
+                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.leading)
+
+            if let live = liveTranscription {
+                Divider().padding(.vertical, 2)
+                let isEmpty = live.trimmingCharacters(in: .whitespaces).isEmpty
+                Text(isEmpty ? "Empieza a hablar…" : live)
+                    .font(.footnote)
+                    .italic()
+                    .foregroundStyle(isEmpty
+                                     ? bubbleTextColor.opacity(0.6)
+                                     : bubbleTextColor.opacity(0.9))
+                    .accessibilityAddTraits(.updatesFrequently)
+            }
+        }
+        .frame(maxWidth: 280, alignment: .leading)
+    }
+
+    private var bubbleBackground: some View {
+        Group {
+            if isUser {
+                tint
+            } else if isCurrent {
+                tint.opacity(0.18)
+            } else {
+                Color(.tertiarySystemFill)
+            }
+        }
+    }
+
+    private var bubbleBorder: some View {
+        RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .strokeBorder(isCurrent ? tint.opacity(0.5) : .clear, lineWidth: isCurrent ? 1.5 : 0)
+    }
+
+    private var bubbleTextColor: Color {
+        isUser ? .white : .primary
+    }
+
+    private func mismatchFooter(similarity: Double, transcript: String) -> some View {
+        VStack(alignment: .trailing, spacing: 2) {
+            Text("Escuché: «\(transcript)»")
+            Text("Similitud: \(String(format: "%.0f%%", similarity * 100))")
+        }
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 6)
+    }
+
+    private var a11yLabel: String {
+        let speaker = role?.name ?? "Personaje"
+        let ownership = isUser ? "Tú" : speaker
+        var pieces = ["\(ownership) dice: \(line.text)"]
+        if let live = liveTranscription, !live.trimmingCharacters(in: .whitespaces).isEmpty {
+            pieces.append("Transcripción: \(live)")
+        }
+        if let mismatchInfo {
+            pieces.append("Escuché \(mismatchInfo.transcript), similitud \(Int(mismatchInfo.similarity * 100)) por ciento.")
+        }
+        return pieces.joined(separator: ". ")
     }
 }

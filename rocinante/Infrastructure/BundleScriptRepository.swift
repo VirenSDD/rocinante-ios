@@ -49,6 +49,16 @@ public struct BundleScriptRepository: ScriptRepository {
         throw ScriptRepositoryError.notFound
     }
 
+    /// Bundled JSONs are shipped read-only. Mutation lives in the
+    /// on-device repository — use that instead.
+    public func save(_ script: Script) async throws {
+        throw ScriptRepositoryError.notSupported
+    }
+
+    public func delete(id: String) async throws {
+        throw ScriptRepositoryError.notSupported
+    }
+
     // MARK: - Private
 
     private func loadFromResource(name: String) throws -> Script {

@@ -2,8 +2,9 @@
 //  CatalogView.swift
 //  rocinante
 //
-//  Script picker. Shows the list of available scripts and lets the user
-//  choose a role to start rehearsing.
+//  Script picker. Shows the list of available scripts, lets the user
+//  create a new one (+ toolbar button), edit existing ones (long-press
+//  menu) and delete them (swipe).
 //
 
 import SwiftUI
@@ -11,6 +12,9 @@ import SwiftUI
 struct CatalogView: View {
 
     let viewModel: RehearsalViewModel
+
+    @State private var editorSession: EditorSession?
+    @State private var scriptPendingDeletion: ScriptSummary?
 
     var body: some View {
         Group {
@@ -22,6 +26,40 @@ struct CatalogView: View {
         }
         .navigationTitle("Rocinante")
         .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    editorSession = .creating
+                } label: {
+                    Label("Nuevo guion", systemImage: "plus")
+                }
+                .accessibilityLabel("Crear un nuevo guion")
+            }
+        }
+        .sheet(item: $editorSession) { session in
+            editorSheet(for: session)
+        }
+        .confirmationDialog(
+            "¿Eliminar guion?",
+            isPresented: Binding(
+                get: { scriptPendingDeletion != nil },
+                set: { if !$0 { scriptPendingDeletion = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: scriptPendingDeletion
+        ) { summary in
+            Button("Eliminar «\(summary.title)»", role: .destructive) {
+                Task {
+                    await viewModel.deleteScript(id: summary.id)
+                    scriptPendingDeletion = nil
+                }
+            }
+            Button("Cancelar", role: .cancel) {
+                scriptPendingDeletion = nil
+            }
+        } message: { _ in
+            Text("Esta acción no se puede deshacer.")
+        }
     }
 
     // MARK: - Empty / loading state
@@ -53,6 +91,41 @@ struct CatalogView: View {
                 ForEach(viewModel.availableScripts) { summary in
                     CatalogRow(summary: summary) { roleId in
                         viewModel.startRehearsal(scriptId: summary.id, as: roleId)
+                    }
+                    .contextMenu {
+                        Button {
+                            Task {
+                                if let script = await viewModel.loadScript(id: summary.id) {
+                                    editorSession = .editing(script)
+                                }
+                            }
+                        } label: {
+                            Label("Editar", systemImage: "pencil")
+                        }
+
+                        Button(role: .destructive) {
+                            scriptPendingDeletion = summary
+                        } label: {
+                            Label("Eliminar", systemImage: "trash")
+                        }
+                    }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        Button(role: .destructive) {
+                            scriptPendingDeletion = summary
+                        } label: {
+                            Label("Eliminar", systemImage: "trash")
+                        }
+
+                        Button {
+                            Task {
+                                if let script = await viewModel.loadScript(id: summary.id) {
+                                    editorSession = .editing(script)
+                                }
+                            }
+                        } label: {
+                            Label("Editar", systemImage: "pencil")
+                        }
+                        .tint(.accentColor)
                     }
                 }
             }
@@ -95,6 +168,40 @@ struct CatalogView: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Error: \(message)")
     }
+
+    // MARK: - Editor sheet
+
+    @ViewBuilder
+    private func editorSheet(for session: EditorSession) -> some View {
+        let editorVM: ScriptEditorViewModel = {
+            switch session {
+            case .creating:
+                return ScriptEditorViewModel(scriptRepository: viewModel.repository)
+            case .editing(let script):
+                return ScriptEditorViewModel(scriptRepository: viewModel.repository, editing: script)
+            }
+        }()
+
+        ScriptEditorView(viewModel: editorVM) {
+            editorSession = nil
+            Task { await viewModel.loadCatalog() }
+        }
+        .interactiveDismissDisabled(editorVM.isSaving)
+    }
+}
+
+// MARK: - Editor session state
+
+private enum EditorSession: Identifiable {
+    case creating
+    case editing(Script)
+
+    var id: String {
+        switch self {
+        case .creating: return "new"
+        case .editing(let script): return script.id
+        }
+    }
 }
 
 // MARK: - Row
@@ -111,12 +218,16 @@ private struct CatalogRow: View {
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)
 
-                Text(localizedLanguageName(summary.language))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Text(localizedLanguageName(summary.language))
+                    Text("·")
+                    Text("\(summary.roles.count) \(summary.roles.count == 1 ? "personaje" : "personajes")")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(summary.title), \(localizedLanguageName(summary.language))")
+            .accessibilityLabel("\(summary.title), \(localizedLanguageName(summary.language)), \(summary.roles.count) personajes")
 
             Divider()
 

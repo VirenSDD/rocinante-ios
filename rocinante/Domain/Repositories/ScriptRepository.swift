@@ -2,10 +2,9 @@
 //  ScriptRepository.swift
 //  rocinante
 //
-//  Domain port for retrieving `Script` aggregates.
-//  Split into a lightweight catalog listing (`availableScripts`) and a full
-//  load (`loadScript(id:)`) so implementations backed by remote storage
-//  can keep the picker cheap without downloading every script.
+//  Domain port for retrieving and mutating `Script` aggregates.
+//  Split so implementations backed by remote storage can keep the
+//  catalog listing cheap without downloading full contents.
 //
 
 import Foundation
@@ -30,6 +29,8 @@ public struct ScriptSummary: Identifiable, Hashable, Sendable, Codable {
 public enum ScriptRepositoryError: Error, Sendable {
     case notFound
     case decodingFailed(underlying: Error)
+    case saveFailed(underlying: Error)
+    case notSupported
 }
 
 public protocol ScriptRepository: Sendable {
@@ -40,4 +41,13 @@ public protocol ScriptRepository: Sendable {
 
     /// Loads the full `Script` aggregate by its identifier.
     func loadScript(id: String) async throws -> Script
+
+    /// Creates or updates a script (upsert by `id`).
+    /// Read-only implementations (bundled JSON, remote cache) should throw
+    /// `ScriptRepositoryError.notSupported`.
+    func save(_ script: Script) async throws
+
+    /// Removes the script with the given id, if it exists.
+    /// Read-only implementations should throw `.notSupported`.
+    func delete(id: String) async throws
 }
