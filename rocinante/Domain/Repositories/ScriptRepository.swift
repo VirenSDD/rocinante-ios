@@ -50,4 +50,9 @@ public protocol ScriptRepository: Sendable {
     /// Removes the script with the given id, if it exists.
     /// Read-only implementations should throw `.notSupported`.
     func delete(id: String) async throws
+
+    /// Emits whenever the stored scripts change: saves and deletes today,
+    /// imports and iCloud changes later. Each call returns an independent
+    /// stream. Read-only implementations return a stream that never emits.
+    func changes() -> AsyncStream<Void>
 }

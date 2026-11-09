@@ -55,4 +55,19 @@ final class MockScriptRepository: ScriptRepository, @unchecked Sendable {
         if let errorToThrow { throw errorToThrow }
         deletedIds.append(id)
     }
+
+    // MARK: - Change notifications
+
+    private var changeContinuations: [AsyncStream<Void>.Continuation] = []
+
+    func changes() -> AsyncStream<Void> {
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        changeContinuations.append(continuation)
+        return stream
+    }
+
+    /// Simulates data changing outside the current screen (import, iCloud).
+    func emitChange() {
+        changeContinuations.forEach { $0.yield() }
+    }
 }
