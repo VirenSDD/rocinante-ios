@@ -194,6 +194,60 @@ final class SwiftDataScriptRepositoryTests: XCTestCase {
         XCTAssertEqual(reloaded.lines.count, 2)
     }
 
+    // MARK: - Sample corrections
+
+    /// Saves the Quijote sample as an older build stored it, with line l2
+    /// holding `oldL2`, then marks it as a sample.
+    private func storeOldQuijote(l2 oldL2: String) async throws {
+        try await repository.seedSamples(from: samples, corrections: [:])
+        let old = try await repository.loadScript(id: "script-quijote-001")
+        let lines = old.lines.map { line in
+            line.id == "l2" ? ScriptLine(id: "l2", roleId: line.roleId, text: oldL2, order: line.order) : line
+        }
+        try await repository.save(Script(id: old.id, title: old.title, language: old.language,
+                                         roles: old.roles, lines: lines, userRoleId: old.userRoleId))
+    }
+
+    private let corrections: SampleCorrections.Table = [
+        "script-quijote-001": ["l2": ["Texto antiguo — dijo Sancho."]]
+    ]
+
+    func test_seeding_correctsSampleLineStillHoldingTheOldText() async throws {
+        try await storeOldQuijote(l2: "Texto antiguo — dijo Sancho.")
+
+        try await repository.seedSamples(from: samples, corrections: corrections)
+
+        let quijote = try await repository.loadScript(id: "script-quijote-001")
+        XCTAssertEqual(quijote.lines.first { $0.id == "l2" }?.text, "Quijote línea 2",
+                       "The bundled text replaces the old one")
+        XCTAssertEqual(quijote.lines.count, 4)
+        XCTAssertEqual(try count(PersistedScriptLine.self), 70, "Only the text changes")
+    }
+
+    func test_seeding_leavesALineTheUserEditedAlone() async throws {
+        try await storeOldQuijote(l2: "Mi propia versión")
+
+        try await repository.seedSamples(from: samples, corrections: corrections)
+
+        let quijote = try await repository.loadScript(id: "script-quijote-001")
+        XCTAssertEqual(quijote.lines.first { $0.id == "l2" }?.text, "Mi propia versión")
+    }
+
+    /// The real correction table matches the bundled Quijote: its old texts
+    /// are gone from the JSON, and no sample line reads narration aloud.
+    func test_bundledSamples_haveNoNarrationInDialogue() async throws {
+        let bundle = BundleScriptRepository()
+        for summary in try await bundle.availableScripts() {
+            let script = try await bundle.loadScript(id: summary.id)
+            for line in script.lines {
+                XCTAssertFalse(line.text.range(of: #"[—–-]\s*dij(o|e|eron)\b"#, options: .regularExpression) != nil,
+                               "\(script.id)/\(line.id) reads narration aloud: \(line.text)")
+                let olds = SampleCorrections.all[script.id]?[line.id] ?? []
+                XCTAssertFalse(olds.contains(line.text), "\(script.id)/\(line.id) still has a corrected text")
+            }
+        }
+    }
+
     func test_seeding_removesDuplicateCopies() async throws {
         // Simulate a second copy arriving (e.g. from another device).
         try await repository.seedSamples(from: samples)
