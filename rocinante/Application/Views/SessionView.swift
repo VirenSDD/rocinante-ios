@@ -194,8 +194,11 @@ struct SessionView: View {
 
     @ViewBuilder private var actionBar: some View {
         switch viewModel.phase {
-        case .idle, .ready, .loading, .appSpeaking, .validating:
+        case .idle, .ready, .loading, .validating:
             EmptyView()
+
+        case .appSpeaking:
+            skipButton
 
         case .finished:
             HStack(spacing: 12) {

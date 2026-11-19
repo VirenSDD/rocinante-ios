@@ -15,6 +15,11 @@ public nonisolated final class AppleTextToSpeechService: NSObject, TextToSpeechS
     private let synthesizer = AVSpeechSynthesizer()
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Void, Error>?
+    /// The utterance `continuation` is waiting on. Delegate callbacks for any
+    /// other utterance are ignored: after `stopSpeaking(at:)`, `didCancel`
+    /// for the old utterance can arrive *after* the next `speak` has started,
+    /// and must not resolve the new one (that left skips stuck — T22).
+    private var pendingUtterance: AVSpeechUtterance?
 
     public override init() {
         super.init()
@@ -62,6 +67,7 @@ public nonisolated final class AppleTextToSpeechService: NSObject, TextToSpeechS
                 resume(throwing: TextToSpeechError.cancelled)
                 lock.lock()
                 continuation = cont
+                pendingUtterance = utterance
                 lock.unlock()
                 synthesizer.speak(utterance)
             }
@@ -77,11 +83,11 @@ public nonisolated final class AppleTextToSpeechService: NSObject, TextToSpeechS
     // MARK: - AVSpeechSynthesizerDelegate
 
     public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        resume(throwing: nil)
+        resume(throwing: nil, for: utterance)
     }
 
     public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        resume(throwing: TextToSpeechError.cancelled)
+        resume(throwing: TextToSpeechError.cancelled, for: utterance)
     }
 
     // MARK: - Private
@@ -92,10 +98,17 @@ public nonisolated final class AppleTextToSpeechService: NSObject, TextToSpeechS
         }
     }
 
-    private func resume(throwing error: Error?) {
+    /// Resolves the pending `speak` call. With `utterance`, only if that is
+    /// the utterance being waited on; without, whatever is pending.
+    private func resume(throwing error: Error?, for utterance: AVSpeechUtterance? = nil) {
         lock.lock()
+        if let utterance, utterance !== pendingUtterance {
+            lock.unlock()
+            return
+        }
         let pending = continuation
         continuation = nil
+        pendingUtterance = nil
         lock.unlock()
 
         guard let pending else { return }

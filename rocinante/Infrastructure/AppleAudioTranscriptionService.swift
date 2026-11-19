@@ -22,6 +22,13 @@ public actor AppleAudioTranscriptionService: AudioTranscriptionService {
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private var continuation: AsyncThrowingStream<TranscriptionResult, Error>.Continuation?
+    /// Identifies the live recognition session. Recognizer callbacks and
+    /// stream-termination cleanups carry the id of the session that created
+    /// them and are ignored once that session is over: after `stop()` the
+    /// recognizer still reports (e.g. "No speech detected") for the cancelled
+    /// task, which used to surface as an error after skipping a line, or to
+    /// tear down the *next* session.
+    private var currentSession: UUID?
 
     /// Silence-detection task: each partial result reschedules it; if it
     /// fires (no new partials for `silenceTimeout`), the request is closed
@@ -110,10 +117,12 @@ public actor AppleAudioTranscriptionService: AudioTranscriptionService {
         }
 
         let (stream, continuation) = AsyncThrowingStream<TranscriptionResult, Error>.makeStream()
+        let sessionID = UUID()
+        currentSession = sessionID
 
         let task = recognizer.recognitionTask(with: request) { [weak self] result, error in
             guard let self else { return }
-            Task { await self.handle(result: result, error: error) }
+            Task { await self.handle(result: result, error: error, session: sessionID) }
         }
 
         self.request = request
@@ -121,7 +130,7 @@ public actor AppleAudioTranscriptionService: AudioTranscriptionService {
         self.continuation = continuation
 
         continuation.onTermination = { [weak self] _ in
-            Task { [weak self] in await self?.teardown() }
+            Task { [weak self] in await self?.teardown(ifCurrent: sessionID) }
         }
 
         return stream
@@ -133,7 +142,8 @@ public actor AppleAudioTranscriptionService: AudioTranscriptionService {
 
     // MARK: - Private
 
-    private func handle(result: SFSpeechRecognitionResult?, error: Error?) {
+    private func handle(result: SFSpeechRecognitionResult?, error: Error?, session: UUID) {
+        guard session == currentSession else { return }
         if let result {
             let text = result.bestTranscription.formattedString
             continuation?.yield(
@@ -151,9 +161,29 @@ public actor AppleAudioTranscriptionService: AudioTranscriptionService {
             }
         }
         if let error {
-            continuation?.finish(throwing: AudioTranscriptionError.audioEngineFailure(underlying: error))
+            if Self.isNoSpeechDetected(error) {
+                // The user stayed silent: not a failure. Report an empty final
+                // result so the rehearsal simply listens again.
+                continuation?.yield(TranscriptionResult(text: "", isFinal: true))
+                continuation?.finish()
+            } else {
+                continuation?.finish(throwing: AudioTranscriptionError.audioEngineFailure(underlying: error))
+            }
             cleanup()
         }
+    }
+
+    /// `kAFAssistantErrorDomain` 1110: the recognizer heard no speech.
+    nonisolated private static func isNoSpeechDetected(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        return nsError.domain == "kAFAssistantErrorDomain" && nsError.code == 1110
+    }
+
+    /// Tears down only if `session` is still the live one (used by stream
+    /// termination, which can fire after a newer session has started).
+    private func teardown(ifCurrent session: UUID) async {
+        guard session == currentSession else { return }
+        await teardown()
     }
 
     /// Resets the silence countdown. If no new partial arrives within
@@ -176,6 +206,7 @@ public actor AppleAudioTranscriptionService: AudioTranscriptionService {
     }
 
     private func teardown() async {
+        currentSession = nil
         silenceTask?.cancel()
         silenceTask = nil
         if audioEngine.isRunning {

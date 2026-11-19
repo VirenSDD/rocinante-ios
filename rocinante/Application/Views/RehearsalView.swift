@@ -49,7 +49,7 @@ struct RehearsalView: View {
             scriptRepository: BundleScriptRepository(),
             transcriber: AppleAudioTranscriptionService(),
             speaker: AppleTextToSpeechService(),
-            semanticComparator: AppleSemanticComparisonService()
+            semanticComparator: WordMatchComparisonService()
         )
     )
 }

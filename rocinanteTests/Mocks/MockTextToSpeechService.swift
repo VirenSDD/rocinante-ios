@@ -35,10 +35,31 @@ final class MockTextToSpeechService: TextToSpeechService, @unchecked Sendable {
         spokenLanguages.append(language)
         onSpeak?(text, language)
         if let errorToThrow { throw errorToThrow }
-        // Returns immediately — simulates "speech finished".
+        guard holdsUntilStopped else {
+            // Returns immediately — simulates "speech finished".
+            return
+        }
+        // Simulates a long utterance: suspends until `stop()` cancels it,
+        // like `AVSpeechSynthesizer` reporting `didCancel`.
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+            pendingUtterance = (text, cont)
+        }
     }
 
     func stop() async {
         stopCallCount += 1
+        if let (text, cont) = pendingUtterance {
+            pendingUtterance = nil
+            cancelledTexts.append(text)
+            cont.resume(throwing: TextToSpeechError.cancelled)
+        }
     }
+
+    // MARK: - Long-utterance mode
+
+    /// When `true`, `speak(...)` keeps "speaking" until `stop()` is called.
+    var holdsUntilStopped = false
+    /// Texts whose utterance was cut off by `stop()`, in order.
+    private(set) var cancelledTexts: [String] = []
+    private var pendingUtterance: (text: String, continuation: CheckedContinuation<Void, Error>)?
 }

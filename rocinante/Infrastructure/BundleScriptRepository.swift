@@ -59,6 +59,11 @@ public struct BundleScriptRepository: ScriptRepository {
         throw ScriptRepositoryError.notSupported
     }
 
+    /// Bundled scripts never change at runtime.
+    public func changes() -> AsyncStream<Void> {
+        AsyncStream { _ in }
+    }
+
     // MARK: - Private
 
     private func loadFromResource(name: String) throws -> Script {

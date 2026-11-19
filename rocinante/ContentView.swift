@@ -2,10 +2,12 @@
 //  ContentView.swift
 //  rocinante
 //
-//  Composition Root: builds the persistence stack (`ModelContainer` +
-//  `SwiftDataScriptRepository`), the audio/NLP adapters, wires them into
-//  the `RehearsalViewModel`, seeds the store with the bundled JSONs on
-//  first launch, and hands the whole thing to `RehearsalView`.
+//  Composition Root: builds the persistence stack (`PersistenceStack` +
+//  `SwiftDataScriptRepository`), the audio and line-matching adapters, wires
+//  them into the `RehearsalViewModel`, brings the bundled sample scripts up
+//  to date, and hands the whole thing to `RehearsalView`.
+//
+//  If the store can't be opened, shows `StoreErrorView` instead of crashing.
 //
 
 import SwiftUI
@@ -13,49 +15,108 @@ import SwiftData
 
 struct ContentView: View {
 
-    @State private var container: ModelContainer
-    @State private var viewModel: RehearsalViewModel
-
-    init() {
-        // Build the persistence stack once at composition. All Persisted*
-        // types live in the schema so relationships resolve at load.
-        let container: ModelContainer
-        do {
-            container = try ModelContainer(
-                for: PersistedScript.self, PersistedRole.self, PersistedScriptLine.self
-            )
-        } catch {
-            // If SwiftData can't open the store there's nothing else the
-            // app can do — fatalError surfaces the message in the crash log.
-            fatalError("Failed to open SwiftData store: \(error)")
-        }
-
-        let repository = SwiftDataScriptRepository(container: container)
-        let viewModel = RehearsalViewModel(
-            scriptRepository: repository,
-            transcriber: AppleAudioTranscriptionService(),
-            speaker: AppleTextToSpeechService(),
-            semanticComparator: AppleSemanticComparisonService()
-        )
-
-        self._container = State(initialValue: container)
-        self._viewModel = State(initialValue: viewModel)
+    private enum Stage {
+        case ready(container: ModelContainer, viewModel: RehearsalViewModel)
+        case failed(message: String)
     }
 
+    @State private var stage: Stage = ContentView.bootstrap()
+
     var body: some View {
-        RehearsalView(viewModel: viewModel)
-            .task {
-                // On first launch the store is empty — seed it from the
-                // bundled JSONs so the user has something to play with
-                // before creating their own scripts. Idempotent.
-                if let repo = viewModel.repository as? SwiftDataScriptRepository {
-                    try? await repo.seedIfEmpty(from: BundleScriptRepository())
+        switch stage {
+        case let .ready(_, viewModel):
+            RehearsalView(viewModel: viewModel)
+                .task {
+                    if let repo = viewModel.repository as? SwiftDataScriptRepository {
+                        try? await repo.seedSamples(from: BundleScriptRepository())
+                    }
+                    await viewModel.loadCatalog()
                 }
-                await viewModel.loadCatalog()
+
+        case let .failed(message):
+            StoreErrorView(message: message) {
+                try? PersistenceStack.deleteDefaultStore()
+                stage = ContentView.bootstrap()
             }
+        }
+    }
+
+    private static func bootstrap() -> Stage {
+        do {
+            let container = try PersistenceStack.makeContainer()
+            let viewModel = RehearsalViewModel(
+                scriptRepository: SwiftDataScriptRepository(container: container),
+                transcriber: AppleAudioTranscriptionService(),
+                speaker: AppleTextToSpeechService(),
+                semanticComparator: WordMatchComparisonService()
+            )
+            return .ready(container: container, viewModel: viewModel)
+        } catch {
+            return .failed(message: String(describing: error))
+        }
     }
 }
 
-#Preview {
-    ContentView()
+/// Shown when the local store can't be opened. Resetting deletes every
+/// script on this device, so it needs an explicit confirmation.
+private struct StoreErrorView: View {
+    let message: String
+    let onReset: () -> Void
+
+    @State private var confirmingReset = false
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                Image(systemName: "externaldrive.badge.exclamationmark")
+                    .font(.system(size: 48))
+                    .foregroundStyle(.red)
+                    .accessibilityHidden(true)
+
+                Text("No se pueden abrir tus guiones")
+                    .font(.title2.weight(.semibold))
+                    .multilineTextAlignment(.center)
+
+                Text("Cierra la app y vuelve a abrirla. Si el problema continúa, puedes restablecer los datos locales: se borrarán los guiones guardados en este dispositivo.")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+
+                Button(role: .destructive) {
+                    confirmingReset = true
+                } label: {
+                    Label("Restablecer datos locales", systemImage: "trash")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .tint(.red)
+
+                DisclosureGroup("Detalle técnico") {
+                    Text(message)
+                        .font(.footnote.monospaced())
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .font(.footnote)
+            }
+            .padding(24)
+            .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity)
+        }
+        .confirmationDialog(
+            "¿Borrar todos los guiones de este dispositivo?",
+            isPresented: $confirmingReset,
+            titleVisibility: .visible
+        ) {
+            Button("Borrar y empezar de nuevo", role: .destructive, action: onReset)
+            Button("Cancelar", role: .cancel) {}
+        } message: {
+            Text("Esta acción no se puede deshacer.")
+        }
+    }
+}
+
+#Preview("Store error") {
+    StoreErrorView(message: "SwiftDataError(_error: .loadIssueModelContainer)") {}
 }

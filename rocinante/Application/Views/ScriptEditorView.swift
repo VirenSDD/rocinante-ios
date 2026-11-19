@@ -200,8 +200,8 @@ struct ScriptEditorView: View {
     }
 
     private var supportedLanguages: [String] {
-        // Kept short and pragmatic: languages for which NLEmbedding
-        // provides a sentence embedding model on-device.
+        // Kept short and pragmatic: languages with on-device speech
+        // recognition and synthesis voices on current iPhones.
         ["es-ES", "en-US", "fr-FR", "it-IT", "de-DE", "pt-BR"]
     }
 

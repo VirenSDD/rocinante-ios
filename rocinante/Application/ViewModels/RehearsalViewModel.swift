@@ -70,6 +70,8 @@ public final class RehearsalViewModel {
     // MARK: - Internals
 
     private var currentTask: Task<Void, Never>?
+    /// Refreshes the catalog whenever the repository reports a change.
+    private var changesTask: Task<Void, Never>?
 
     // MARK: - Init
 
@@ -83,6 +85,23 @@ public final class RehearsalViewModel {
         self.transcriber = transcriber
         self.speaker = speaker
         self.semanticComparator = semanticComparator
+        observeRepositoryChanges()
+    }
+
+    deinit {
+        changesTask?.cancel()
+    }
+
+    /// Keeps `availableScripts` current when scripts change outside the
+    /// current screen (imports today, iCloud later).
+    private func observeRepositoryChanges() {
+        let changes = scriptRepository.changes()
+        changesTask = Task { [weak self] in
+            for await _ in changes {
+                guard let self else { return }
+                await self.loadCatalog()
+            }
+        }
     }
 
     // MARK: - Public API
@@ -170,14 +189,20 @@ public final class RehearsalViewModel {
     /// (e.g. the "Mindanao vs. Mandanao" pun where two nearly-homophone
     /// words are essential to the line and STT can't tell them apart).
     /// Does NOT count as a successful attempt — it's an escape hatch.
+    ///
+    /// Also used while the app is speaking (T22). Speech and mic are stopped
+    /// *before* advancing: a stop that lands after the next line has started
+    /// would cut that line off and leave the session stuck in `.appSpeaking`.
+    /// Repeated taps before the stop completes skip a single line.
     public func skipCurrentLine() {
         guard script != nil, currentLine != nil else { return }
         cancelOngoingWork()
-        Task { [speaker, transcriber] in
+        currentTask = Task { [speaker, transcriber] in
             await speaker.stop()
             await transcriber.stop()
+            guard !Task.isCancelled else { return }
+            advanceToNextLine()
         }
-        advanceToNextLine()
     }
 
     /// Clears the current session and returns to the catalog picker.
@@ -253,6 +278,8 @@ public final class RehearsalViewModel {
             } catch TextToSpeechError.cancelled {
                 // Same — explicit cancellation from the synthesizer.
             } catch {
+                // An error from a line the user already skipped is not news.
+                guard !Task.isCancelled else { return }
                 phase = .failed(message: "TTS error: \(error)")
             }
         }
@@ -299,9 +326,13 @@ public final class RehearsalViewModel {
             } catch is CancellationError {
                 // Cancelled — nothing to do.
             } catch {
+                // After a skip/stop this task is cancelled; a late recognizer
+                // error must not replace the next line's state with `.failed`.
+                guard !Task.isCancelled else { return }
                 phase = .failed(message: "Transcription error: \(error)")
                 return
             }
+            guard !Task.isCancelled else { return }
             if shouldReopenForEmptyResult {
                 startListening(for: line, in: script)
             }

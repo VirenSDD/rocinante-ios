@@ -4,7 +4,7 @@
 //
 //  Unit tests for `RehearsalViewModel`. Drives the state machine with the
 //  in-memory mocks under `Mocks/`, so nothing here touches AVFoundation,
-//  Speech or NaturalLanguage.
+//  Speech or the comparison service.
 //
 
 import XCTest
@@ -45,7 +45,11 @@ final class RehearsalViewModelTests: XCTestCase {
     }
 
     private func makeSUT() -> SUT {
-        let repository = MockScriptRepository(scriptToReturn: Self.makeTestScript())
+        makeSUT(script: Self.makeTestScript())
+    }
+
+    private func makeSUT(script: Script) -> SUT {
+        let repository = MockScriptRepository(scriptToReturn: script)
         let transcriber = MockAudioTranscriptionService()
         let speaker = MockTextToSpeechService()
         let semantic = MockSemanticComparisonService()
@@ -114,17 +118,26 @@ final class RehearsalViewModelTests: XCTestCase {
     func test_appTurn_invokesTTS() async {
         let sut = makeSUT()
 
+        // The mock returns from `speak` immediately, so the VM moves on to
+        // the user's line (and opens the mic) right after. Snapshot the mic
+        // state at the moment the app speaks instead of after the fact.
         let ttsCalled = expectation(description: "TTS speak called")
-        sut.speaker.onSpeak = { _, _ in ttsCalled.fulfill() }
+        ttsCalled.assertForOverFulfill = false
+        var listeningStartsWhenSpeaking: Int?
+        sut.speaker.onSpeak = { [transcriber = sut.transcriber] _, _ in
+            if listeningStartsWhenSpeaking == nil {
+                listeningStartsWhenSpeaking = transcriber.startCallCount
+            }
+            ttsCalled.fulfill()
+        }
 
         sut.viewModel.startRehearsal(scriptId: "test-script", as: "sancho")
 
         await fulfillment(of: [ttsCalled], timeout: 1.0)
 
-        XCTAssertEqual(sut.speaker.speakCallCount, 1)
         XCTAssertEqual(sut.speaker.spokenTexts.first, "Línea uno")
         XCTAssertEqual(sut.speaker.spokenLanguages.first, "es-ES")
-        XCTAssertEqual(sut.transcriber.startCallCount, 0,
+        XCTAssertEqual(listeningStartsWhenSpeaking, 0,
                        "Audio listening must not start on an app turn")
     }
 
@@ -135,12 +148,23 @@ final class RehearsalViewModelTests: XCTestCase {
         let sut = makeSUT()
         sut.semantic.similarityToReturn = 0.85
 
+        // After line two is spoken the VM listens again for line three, so
+        // `onStart` fires twice; only the first one matters here.
         let listeningStarted = expectation(description: "Audio listening started")
+        listeningStarted.assertForOverFulfill = false
         sut.transcriber.onStart = { _ in listeningStarted.fulfill() }
 
+        // Snapshot state when line two is spoken: the mock returns at once,
+        // so the VM immediately moves on to line three afterwards.
+        var lineWhenSpeaking: String?
+        var micStopsWhenSpeaking: Int?
         let nextLineSpoken = expectation(description: "App speaks line two")
-        sut.speaker.onSpeak = { text, _ in
-            if text == "Línea dos" { nextLineSpoken.fulfill() }
+        sut.speaker.onSpeak = { [viewModel = sut.viewModel, transcriber = sut.transcriber] text, _ in
+            if text == "Línea dos" {
+                lineWhenSpeaking = viewModel.currentLine?.id
+                micStopsWhenSpeaking = transcriber.stopCallCount
+                nextLineSpoken.fulfill()
+            }
         }
 
         sut.viewModel.startRehearsal(scriptId: "test-script", as: "quijote")
@@ -155,9 +179,9 @@ final class RehearsalViewModelTests: XCTestCase {
         XCTAssertEqual(sut.semantic.receivedExpected.first, "Línea uno")
         XCTAssertEqual(sut.semantic.receivedSpoken.first, "Línea uno")
         XCTAssertEqual(sut.semantic.receivedLanguages.first, "es-ES")
-        XCTAssertEqual(sut.transcriber.stopCallCount, 1,
+        XCTAssertEqual(micStopsWhenSpeaking, 1,
                        "VM must stop the mic before advancing")
-        XCTAssertEqual(sut.viewModel.currentLine?.id, "l2")
+        XCTAssertEqual(lineWhenSpeaking, "l2")
         XCTAssertEqual(sut.speaker.speakCallCount, 1)
     }
 
@@ -197,5 +221,113 @@ final class RehearsalViewModelTests: XCTestCase {
         XCTAssertEqual(sut.transcriber.stopCallCount, 1)
         XCTAssertEqual(sut.speaker.speakCallCount, 0,
                        "App must not have spoken any line yet")
+    }
+
+    // MARK: - Catalog refresh (T0)
+
+    /// When the repository reports a change made elsewhere (an import, iCloud
+    /// later), the catalog reloads without the user leaving the screen.
+    func test_repositoryChange_reloadsCatalog() async {
+        let sut = makeSUT()
+        await sut.viewModel.loadCatalog()
+        XCTAssertEqual(sut.repository.availableScriptsCallCount, 1)
+
+        sut.repository.emitChange()
+
+        await waitFor("catalog reloaded") { sut.repository.availableScriptsCallCount == 2 }
+    }
+
+    // MARK: - Skip while the app speaks (T22)
+
+    /// While the app is speaking line one, "Saltar" must cut the speech off
+    /// and move straight to the user's line (open the mic for line two).
+    func test_skipWhileAppSpeaking_stopsSpeechAndStartsUserLine() async {
+        let sut = makeSUT()
+        sut.speaker.holdsUntilStopped = true
+
+        let speaking = expectation(description: "App starts speaking line one")
+        sut.speaker.onSpeak = { _, _ in speaking.fulfill() }
+        let listeningStarted = expectation(description: "Mic opens for line two")
+        sut.transcriber.onStart = { _ in listeningStarted.fulfill() }
+
+        sut.viewModel.startRehearsal(scriptId: "test-script", as: "sancho")
+        await fulfillment(of: [speaking], timeout: 1.0)
+        XCTAssertEqual(sut.viewModel.phase, .appSpeaking)
+
+        sut.viewModel.skipCurrentLine()
+        await fulfillment(of: [listeningStarted], timeout: 1.0)
+
+        XCTAssertEqual(sut.speaker.cancelledTexts, ["Línea uno"],
+                       "Speech must be cut off when skipping")
+        XCTAssertEqual(sut.viewModel.currentLine?.id, "l2")
+        XCTAssertEqual(sut.viewModel.phase, .listening)
+    }
+
+    /// Skipping into another app line must speak that line and leave it
+    /// running: the stop issued by the skip must not land on the new line.
+    func test_skipWhileAppSpeaking_intoAnotherAppLine_keepsNextLineSpeaking() async {
+        let script = Script(
+            id: "test-script",
+            title: "Two app lines in a row",
+            language: "es-ES",
+            roles: [
+                Role(id: "quijote", name: "Don Quijote"),
+                Role(id: "sancho", name: "Sancho Panza"),
+                Role(id: "dulcinea", name: "Dulcinea")
+            ],
+            lines: [
+                ScriptLine(id: "a1", roleId: "sancho", text: "Primera del sistema", order: 0),
+                ScriptLine(id: "a2", roleId: "dulcinea", text: "Segunda del sistema", order: 1),
+                ScriptLine(id: "u1", roleId: "quijote", text: "Línea del usuario", order: 2)
+            ],
+            userRoleId: "quijote"
+        )
+        let sut = makeSUT(script: script)
+        sut.speaker.holdsUntilStopped = true
+
+        let firstSpoken = expectation(description: "App speaks line a1")
+        let secondSpoken = expectation(description: "App speaks line a2")
+        sut.speaker.onSpeak = { text, _ in
+            if text == "Primera del sistema" { firstSpoken.fulfill() }
+            if text == "Segunda del sistema" { secondSpoken.fulfill() }
+        }
+
+        sut.viewModel.startRehearsal(scriptId: "test-script", as: "quijote")
+        await fulfillment(of: [firstSpoken], timeout: 1.0)
+
+        sut.viewModel.skipCurrentLine()
+        await fulfillment(of: [secondSpoken], timeout: 1.0)
+
+        // Give any stray stop a chance to run before asserting.
+        try? await Task.sleep(for: .milliseconds(100))
+
+        XCTAssertEqual(sut.speaker.cancelledTexts, ["Primera del sistema"],
+                       "Only the skipped line may be cut off")
+        XCTAssertEqual(sut.viewModel.currentLine?.id, "a2")
+        XCTAssertEqual(sut.viewModel.phase, .appSpeaking)
+        XCTAssertEqual(sut.transcriber.startCallCount, 0)
+    }
+
+    /// Two quick taps on "Saltar" before the first stop completes must skip
+    /// one line, not two.
+    func test_skipTwiceQuickly_skipsSingleLine() async {
+        let sut = makeSUT()
+        sut.speaker.holdsUntilStopped = true
+
+        let speaking = expectation(description: "App starts speaking line one")
+        sut.speaker.onSpeak = { _, _ in speaking.fulfill() }
+        let listeningStarted = expectation(description: "Mic opens for line two")
+        sut.transcriber.onStart = { _ in listeningStarted.fulfill() }
+
+        sut.viewModel.startRehearsal(scriptId: "test-script", as: "sancho")
+        await fulfillment(of: [speaking], timeout: 1.0)
+
+        sut.viewModel.skipCurrentLine()
+        sut.viewModel.skipCurrentLine()
+        await fulfillment(of: [listeningStarted], timeout: 1.0)
+        try? await Task.sleep(for: .milliseconds(100))
+
+        XCTAssertEqual(sut.viewModel.currentLine?.id, "l2")
+        XCTAssertEqual(sut.transcriber.startCallCount, 1)
     }
 }
