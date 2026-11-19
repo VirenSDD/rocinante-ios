@@ -59,6 +59,18 @@ public final class RehearsalViewModel {
     /// Catalog of scripts offered by the repository. Empty until `loadCatalog()`
     /// resolves. The UI shows the picker when `script == nil` and this is populated.
     public private(set) var availableScripts: [ScriptSummary] = []
+    /// Lines passed over with "Ir a mi siguiente intervención" in this
+    /// session. The UI shows them collapsed; they are neither attempts nor
+    /// failures (T15 stats must ignore them).
+    public private(set) var jumpedLineIDs: Set<String> = []
+
+    /// Where "Ir a mi siguiente intervención" would land right now, or `nil`
+    /// when the button shouldn't be offered (the current line is the user's,
+    /// or it is already the user's cue).
+    public var nextUserLineJump: Script.JumpTarget? {
+        guard let script, let currentLine else { return nil }
+        return script.jumpToNextUserLine(from: currentLine)
+    }
 
     // MARK: - Dependencies (injected via protocols)
 
@@ -151,6 +163,7 @@ public final class RehearsalViewModel {
         cancelOngoingWork()
         phase = .loading
         liveTranscription = ""
+        jumpedLineIDs = []
 
         currentTask = Task {
             do {
@@ -216,7 +229,32 @@ public final class RehearsalViewModel {
         script = nil
         currentLine = nil
         liveTranscription = ""
+        jumpedLineIDs = []
         phase = .idle
+    }
+
+    /// Jumps to the line right before the user's next line, so they hear
+    /// their cue and then speak (T23). With no user lines left, the
+    /// rehearsal finishes. Stops speech and mic first, like `skipCurrentLine()`,
+    /// and repeated taps before the stop completes jump once.
+    public func jumpToNextUserLine() {
+        guard let target = nextUserLineJump else { return }
+        cancelOngoingWork()
+        currentTask = Task { [speaker, transcriber] in
+            await speaker.stop()
+            await transcriber.stop()
+            guard !Task.isCancelled else { return }
+            switch target {
+            case let .cue(cue, skipped):
+                jumpedLineIDs.formUnion(skipped.map(\.id))
+                currentLine = cue
+                processNextLine()
+            case let .end(skipped):
+                jumpedLineIDs.formUnion(skipped.map(\.id))
+                currentLine = nil
+                phase = .finished
+            }
+        }
     }
 
     /// Decides what to do with the current line:

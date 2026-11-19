@@ -14,6 +14,11 @@ struct SessionView: View {
 
     let viewModel: RehearsalViewModel
 
+    /// Groups of jumped lines the user has expanded, keyed by the first
+    /// line's id.
+    @State private var expandedJumps: Set<String> = []
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     /// Stable palette of tints for non-user roles. Roles are assigned
     /// deterministically by their id hash so the same role keeps its
     /// color across scrolls, re-renders and app launches.
@@ -71,23 +76,13 @@ struct SessionView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
                         phaseHeader
-                        ForEach(visibleLines(in: script)) { line in
-                            DialogueBubble(
-                                line: line,
-                                role: script.role(of: line),
-                                isUser: script.isUserLine(line),
-                                isCurrent: line.id == viewModel.currentLine?.id,
-                                tint: tint(for: line.roleId, in: script),
-                                liveTranscription: (line.id == viewModel.currentLine?.id
-                                                    && (viewModel.phase == .listening
-                                                        || viewModel.phase == .validating))
-                                                   ? viewModel.liveTranscription
-                                                   : nil,
-                                mismatchInfo: (line.id == viewModel.currentLine?.id
-                                               ? mismatchDetails
-                                               : nil)
-                            )
-                            .id(line.id)
+                        ForEach(timeline(in: script)) { item in
+                            switch item {
+                            case let .line(line):
+                                bubble(for: line, in: script)
+                            case let .jumped(lines):
+                                jumpedGroup(lines, in: script)
+                            }
                         }
                         if viewModel.phase == .finished {
                             finishedBanner
@@ -99,15 +94,109 @@ struct SessionView: View {
                 }
                 .onChange(of: viewModel.currentLine?.id) { _, newId in
                     guard let newId else { return }
-                    withAnimation(.easeOut(duration: 0.35)) {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) {
                         proxy.scrollTo(newId, anchor: .center)
                     }
+                }
+                .onChange(of: viewModel.jumpedLineIDs.isEmpty) { _, isEmpty in
+                    // A restart clears the jumps; forget which ones were open.
+                    if isEmpty { expandedJumps = [] }
                 }
                 .onAppear {
                     if let id = viewModel.currentLine?.id {
                         proxy.scrollTo(id, anchor: .center)
                     }
                 }
+            }
+        }
+    }
+
+    private func bubble(for line: ScriptLine, in script: Script) -> some View {
+        DialogueBubble(
+            line: line,
+            role: script.role(of: line),
+            isUser: script.isUserLine(line),
+            isCurrent: line.id == viewModel.currentLine?.id,
+            tint: tint(for: line.roleId, in: script),
+            liveTranscription: (line.id == viewModel.currentLine?.id
+                                && (viewModel.phase == .listening
+                                    || viewModel.phase == .validating))
+                               ? viewModel.liveTranscription
+                               : nil,
+            mismatchInfo: (line.id == viewModel.currentLine?.id
+                           ? mismatchDetails
+                           : nil)
+        )
+        .id(line.id)
+    }
+
+    // MARK: - Jumped lines (T23)
+
+    private enum TimelineItem: Identifiable {
+        case line(ScriptLine)
+        /// Consecutive lines passed over with "Ir a mi siguiente intervención".
+        case jumped([ScriptLine])
+
+        var id: String {
+            switch self {
+            case let .line(line): return line.id
+            case let .jumped(lines): return "jumped-\(lines.first?.id ?? "")"
+            }
+        }
+    }
+
+    /// Visible lines, with each run of jumped lines folded into one item.
+    private func timeline(in script: Script) -> [TimelineItem] {
+        var items: [TimelineItem] = []
+        var run: [ScriptLine] = []
+        for line in visibleLines(in: script) {
+            if viewModel.jumpedLineIDs.contains(line.id) {
+                run.append(line)
+            } else {
+                if !run.isEmpty { items.append(.jumped(run)); run = [] }
+                items.append(.line(line))
+            }
+        }
+        if !run.isEmpty { items.append(.jumped(run)) }
+        return items
+    }
+
+    /// "12 líneas omitidas" — tap to show or hide them, so context isn't lost.
+    @ViewBuilder
+    private func jumpedGroup(_ lines: [ScriptLine], in script: Script) -> some View {
+        let key = lines.first?.id ?? ""
+        let isExpanded = expandedJumps.contains(key)
+        let title = lines.count == 1 ? "1 línea omitida" : "\(lines.count) líneas omitidas"
+
+        Button {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+                if isExpanded { expandedJumps.remove(key) } else { expandedJumps.insert(key) }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.right")
+                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                    .accessibilityHidden(true)
+                Text(title)
+            }
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .frame(minHeight: 44)
+            .background(Color(.tertiarySystemFill), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
+        .accessibilityLabel(title)
+        .accessibilityValue(isExpanded ? "Desplegadas" : "Plegadas")
+        .accessibilityHint(isExpanded ? "Oculta estas líneas" : "Muestra las líneas que has saltado")
+
+        if isExpanded {
+            ForEach(lines) { line in
+                bubble(for: line, in: script)
+                    .opacity(0.7)
             }
         }
     }
@@ -198,7 +287,20 @@ struct SessionView: View {
             EmptyView()
 
         case .appSpeaking:
-            skipButton
+            if let jump = viewModel.nextUserLineJump {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        jumpButton(jump)
+                        skipButton
+                    }
+                    VStack(spacing: 8) {
+                        jumpButton(jump)
+                        skipButton
+                    }
+                }
+            } else {
+                skipButton
+            }
 
         case .finished:
             HStack(spacing: 12) {
@@ -270,6 +372,28 @@ struct SessionView: View {
         .buttonStyle(.bordered)
         .buttonBorderShape(.capsule)
         .accessibilityHint("Salta esta línea y pasa a la siguiente")
+    }
+
+    @ViewBuilder
+    private func jumpButton(_ jump: Script.JumpTarget) -> some View {
+        Button {
+            viewModel.jumpToNextUserLine()
+        } label: {
+            switch jump {
+            case .cue:
+                actionLabel("Ir a mi siguiente intervención", icon: "forward.fill")
+            case .end:
+                actionLabel("Terminar ensayo", icon: "flag.checkered")
+            }
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.capsule)
+        .accessibilityHint({
+            switch jump {
+            case .cue: return "Salta hasta la réplica anterior a tu siguiente línea"
+            case .end: return "No te quedan líneas: termina el ensayo"
+            }
+        }())
     }
 
     private func actionLabel(_ title: String, icon: String) -> some View {

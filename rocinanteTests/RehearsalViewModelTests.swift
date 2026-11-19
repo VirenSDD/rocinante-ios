@@ -330,4 +330,171 @@ final class RehearsalViewModelTests: XCTestCase {
         XCTAssertEqual(sut.viewModel.currentLine?.id, "l2")
         XCTAssertEqual(sut.transcriber.startCallCount, 1)
     }
+
+    // MARK: - Jump to my next line (T23)
+
+    /// a1 a2 a3 a4 u1 a5 — the user plays "quijote" and speaks only u1.
+    private static func makeSmallRoleScript() -> Script {
+        Script(
+            id: "test-script",
+            title: "Small role",
+            language: "es-ES",
+            roles: [
+                Role(id: "quijote", name: "Don Quijote"),
+                Role(id: "sancho", name: "Sancho Panza")
+            ],
+            lines: [
+                ScriptLine(id: "a1", roleId: "sancho", text: "Uno", order: 0),
+                ScriptLine(id: "a2", roleId: "sancho", text: "Dos", order: 1),
+                ScriptLine(id: "a3", roleId: "sancho", text: "Tres", order: 2),
+                ScriptLine(id: "a4", roleId: "sancho", text: "Cuatro, tu pie", order: 3),
+                ScriptLine(id: "u1", roleId: "quijote", text: "Mi línea", order: 4),
+                ScriptLine(id: "a5", roleId: "sancho", text: "Cinco", order: 5)
+            ],
+            userRoleId: "quijote"
+        )
+    }
+
+    /// The jump cuts off the current line, plays the cue, then opens the mic
+    /// for the user's line. The lines in between are never spoken.
+    func test_jumpToNextUserLine_playsCueThenListens() async {
+        let sut = makeSUT(script: Self.makeSmallRoleScript())
+        sut.speaker.holdsUntilStopped = true
+
+        let firstSpoken = expectation(description: "App speaks a1")
+        let cueSpoken = expectation(description: "App speaks the cue a4")
+        sut.speaker.onSpeak = { text, _ in
+            if text == "Uno" { firstSpoken.fulfill() }
+            if text == "Cuatro, tu pie" { cueSpoken.fulfill() }
+        }
+
+        sut.viewModel.startRehearsal(scriptId: "test-script", as: "quijote")
+        await fulfillment(of: [firstSpoken], timeout: 1.0)
+
+        guard case .cue = sut.viewModel.nextUserLineJump else {
+            return XCTFail("The jump must be offered on a1")
+        }
+        sut.viewModel.jumpToNextUserLine()
+        await fulfillment(of: [cueSpoken], timeout: 1.0)
+
+        XCTAssertEqual(sut.speaker.spokenTexts, ["Uno", "Cuatro, tu pie"])
+        XCTAssertEqual(sut.speaker.cancelledTexts, ["Uno"])
+        XCTAssertEqual(sut.viewModel.currentLine?.id, "a4")
+        XCTAssertEqual(sut.viewModel.jumpedLineIDs, ["a1", "a2", "a3"])
+        XCTAssertNil(sut.viewModel.nextUserLineJump,
+                     "On the cue there's nothing left to jump")
+        XCTAssertEqual(sut.transcriber.startCallCount, 0,
+                       "The mic opens only after the cue has been heard")
+    }
+
+    /// With speech that finishes on its own, the jump plays the cue and
+    /// then opens the mic for the user's line.
+    func test_jumpToNextUserLine_thenUserTurn() async {
+        let sut = makeSUT(script: Self.makeSmallRoleScript())
+        sut.speaker.holdsUntilStopped = true
+
+        let firstSpoken = expectation(description: "App speaks a1")
+        sut.speaker.onSpeak = { text, _ in if text == "Uno" { firstSpoken.fulfill() } }
+        let listening = expectation(description: "Mic opens for u1")
+        sut.transcriber.onStart = { _ in listening.fulfill() }
+
+        sut.viewModel.startRehearsal(scriptId: "test-script", as: "quijote")
+        await fulfillment(of: [firstSpoken], timeout: 1.0)
+        // a1 stays pending until the jump stops it; from the cue on,
+        // utterances end by themselves.
+        sut.speaker.holdsUntilStopped = false
+
+        sut.viewModel.jumpToNextUserLine()
+        await fulfillment(of: [listening], timeout: 1.0)
+
+        XCTAssertEqual(sut.viewModel.currentLine?.id, "u1")
+        XCTAssertEqual(sut.viewModel.phase, .listening)
+        XCTAssertEqual(sut.speaker.spokenTexts, ["Uno", "Cuatro, tu pie"])
+    }
+
+    /// When the user has no lines left, the jump finishes the rehearsal and
+    /// marks every remaining line as jumped, not failed.
+    func test_jumpToNextUserLine_noUserLinesLeft_finishes() async {
+        let script = Script(
+            id: "test-script",
+            title: "Ends with others",
+            language: "es-ES",
+            roles: [
+                Role(id: "quijote", name: "Don Quijote"),
+                Role(id: "sancho", name: "Sancho Panza")
+            ],
+            lines: [
+                ScriptLine(id: "u1", roleId: "quijote", text: "Mi línea", order: 0),
+                ScriptLine(id: "a1", roleId: "sancho", text: "Uno", order: 1),
+                ScriptLine(id: "a2", roleId: "sancho", text: "Dos", order: 2)
+            ],
+            userRoleId: "quijote"
+        )
+        let sut = makeSUT(script: script)
+        sut.semantic.similarityToReturn = 1.0
+        sut.speaker.holdsUntilStopped = true
+
+        let listening = expectation(description: "Mic opens for u1")
+        sut.transcriber.onStart = { _ in listening.fulfill() }
+        let a1Spoken = expectation(description: "App speaks a1")
+        sut.speaker.onSpeak = { text, _ in if text == "Uno" { a1Spoken.fulfill() } }
+
+        sut.viewModel.startRehearsal(scriptId: "test-script", as: "quijote")
+        await fulfillment(of: [listening], timeout: 1.0)
+        XCTAssertNil(sut.viewModel.nextUserLineJump, "No jump on the user's own line")
+
+        sut.transcriber.emit(text: "Mi línea", isFinal: true)
+        await fulfillment(of: [a1Spoken], timeout: 1.0)
+
+        XCTAssertEqual(sut.viewModel.nextUserLineJump, .end(skipped: Array(script.orderedLines[1...])))
+        sut.viewModel.jumpToNextUserLine()
+
+        await waitFor("rehearsal finished") { sut.viewModel.phase == .finished }
+        XCTAssertNil(sut.viewModel.currentLine)
+        XCTAssertEqual(sut.viewModel.jumpedLineIDs, ["a1", "a2"])
+        XCTAssertEqual(sut.speaker.spokenTexts, ["Uno"], "a2 must never be spoken")
+    }
+
+    /// Two quick taps jump once: the second tap computes the same target.
+    func test_jumpTwiceQuickly_jumpsOnce() async {
+        let sut = makeSUT(script: Self.makeSmallRoleScript())
+        sut.speaker.holdsUntilStopped = true
+
+        let firstSpoken = expectation(description: "App speaks a1")
+        let cueSpoken = expectation(description: "App speaks the cue a4")
+        sut.speaker.onSpeak = { text, _ in
+            if text == "Uno" { firstSpoken.fulfill() }
+            if text == "Cuatro, tu pie" { cueSpoken.fulfill() }
+        }
+
+        sut.viewModel.startRehearsal(scriptId: "test-script", as: "quijote")
+        await fulfillment(of: [firstSpoken], timeout: 1.0)
+
+        sut.viewModel.jumpToNextUserLine()
+        sut.viewModel.jumpToNextUserLine()
+        await fulfillment(of: [cueSpoken], timeout: 1.0)
+        try? await Task.sleep(for: .milliseconds(100))
+
+        XCTAssertEqual(sut.viewModel.currentLine?.id, "a4")
+        XCTAssertEqual(sut.viewModel.phase, .appSpeaking)
+        XCTAssertEqual(sut.speaker.spokenTexts, ["Uno", "Cuatro, tu pie"])
+    }
+
+    /// Restarting clears the jumped lines from the previous run.
+    func test_restart_clearsJumpedLines() async {
+        let sut = makeSUT(script: Self.makeSmallRoleScript())
+        sut.speaker.holdsUntilStopped = true
+
+        let cueSpoken = expectation(description: "App speaks the cue a4")
+        sut.speaker.onSpeak = { text, _ in if text == "Cuatro, tu pie" { cueSpoken.fulfill() } }
+
+        sut.viewModel.startRehearsal(scriptId: "test-script", as: "quijote")
+        await waitFor("speaking a1") { sut.viewModel.phase == .appSpeaking }
+        sut.viewModel.jumpToNextUserLine()
+        await fulfillment(of: [cueSpoken], timeout: 1.0)
+        XCTAssertFalse(sut.viewModel.jumpedLineIDs.isEmpty)
+
+        sut.viewModel.startRehearsal(scriptId: "test-script", as: "quijote")
+        XCTAssertTrue(sut.viewModel.jumpedLineIDs.isEmpty)
+    }
 }
