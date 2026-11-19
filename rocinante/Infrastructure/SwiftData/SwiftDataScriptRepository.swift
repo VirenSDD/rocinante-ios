@@ -105,7 +105,10 @@ public final class SwiftDataScriptRepository: ScriptRepository, @unchecked Senda
     ///     to each other (the Quijote scene ended up empty);
     ///   - then removes duplicate copies (`ScriptDeduplicator`).
     /// Samples the user edited are otherwise left alone.
-    public func seedSamples(from source: ScriptRepository) async throws {
+    public func seedSamples(
+        from source: ScriptRepository,
+        corrections: SampleCorrections.Table = SampleCorrections.all
+    ) async throws {
         var changed = false
         for summary in try await source.availableScripts() {
             let sample = try await source.loadScript(id: summary.id)
@@ -116,6 +119,9 @@ public final class SwiftDataScriptRepository: ScriptRepository, @unchecked Senda
                 }
                 if (existing.lines ?? []).isEmpty, !sample.lines.isEmpty {
                     syncChildren(of: existing, to: sample)
+                    existing.updatedAt = Date()
+                    changed = true
+                } else if applyCorrections(corrections[sample.id] ?? [:], to: existing, from: sample) {
                     existing.updatedAt = Date()
                     changed = true
                 }
@@ -145,6 +151,26 @@ public final class SwiftDataScriptRepository: ScriptRepository, @unchecked Senda
     }
 
     // MARK: - Private
+
+    /// Replaces the text of sample lines still holding a known previous
+    /// version with the bundled text. Lines the user changed are left alone.
+    /// Returns whether anything changed.
+    private func applyCorrections(
+        _ previousTexts: [String: Set<String>],
+        to persisted: PersistedScript,
+        from sample: Script
+    ) -> Bool {
+        guard !previousTexts.isEmpty else { return false }
+        var changed = false
+        for line in persisted.lines ?? [] {
+            guard let olds = previousTexts[line.id], olds.contains(line.text),
+                  let current = sample.lines.first(where: { $0.id == line.id })?.text,
+                  current != line.text else { continue }
+            line.text = current
+            changed = true
+        }
+        return changed
+    }
 
     /// Makes `persisted`'s roles and lines match `script`, touching only what
     /// differs: existing records are updated by id, new ones inserted and
