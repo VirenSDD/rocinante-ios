@@ -17,16 +17,14 @@ public nonisolated enum SampleCorrections {
     /// The current text always comes from the bundled JSON.
     public typealias Table = [String: [String: Set<String>]]
 
-    public static let all: Table = [
-        "script-quijote-001": [
-            // The narration ("dijo Sancho Panza") was read aloud as dialogue.
-            "l2": ["¿Qué gigantes? — dijo Sancho Panza."]
-        ]
-    ]
+    public static let all: Table = [:]
 
     /// Samples no longer bundled. Seeding deletes their stored copies.
     public static let retiredSampleIDs: Set<String> = [
         // "Una cuestión de honor": a modern play, likely under copyright (R4).
-        "script-cuestion-honor-001"
+        "script-cuestion-honor-001",
+        // The 4-line windmill scene, replaced by the longer
+        // "Los molinos y el vizcaíno" (script-quijote-molinos-001).
+        "script-quijote-001"
     ]
 }

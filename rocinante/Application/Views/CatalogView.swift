@@ -236,8 +236,9 @@ private struct CatalogRow: View {
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+            // Wraps onto more lines so every character stays visible, however
+            // many there are or however large the text size.
+            FlowLayout(spacing: 8) {
                     ForEach(summary.roles) { role in
                         Button {
                             onSelectRole(role.id)
@@ -252,10 +253,8 @@ private struct CatalogRow: View {
                         .accessibilityLabel("Empezar como \(role.name)")
                         .accessibilityHint("Comienza el ensayo interpretando el papel de \(role.name)")
                     }
-                }
-                .padding(.horizontal, 2)
-                .padding(.vertical, 2)
             }
+            .padding(2)
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)

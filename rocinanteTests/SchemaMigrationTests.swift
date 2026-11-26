@@ -40,7 +40,7 @@ final class SchemaMigrationTests: XCTestCase {
         user.roles = [SchemaV1.PersistedRole(id: "r-1", name: "Hamlet"), SchemaV1.PersistedRole(id: "r-2", name: "Ofelia")]
         user.lines = (0..<5).map { SchemaV1.PersistedScriptLine(id: "u-l\($0)", roleId: $0 % 2 == 0 ? "r-1" : "r-2", text: "Verso \($0)", order: $0) }
 
-        let quijote = SchemaV1.PersistedScript(id: "script-quijote-001", title: "Quijote", language: "es-ES", userRoleId: "quijote")
+        let quijote = SchemaV1.PersistedScript(id: "script-first-sample-001", title: "Quijote", language: "es-ES", userRoleId: "quijote")
         context.insert(quijote)
         quijote.roles = [SchemaV1.PersistedRole(id: "quijote", name: "Don Quijote"), SchemaV1.PersistedRole(id: "sancho", name: "Sancho")]
 
@@ -65,16 +65,16 @@ final class SchemaMigrationTests: XCTestCase {
         XCTAssertEqual(mine.lines.map(\.text), (0..<5).map { "Verso \($0)" })
 
         // Before the sample pass, Quijote is still damaged.
-        let damaged = try await repository.loadScript(id: "script-quijote-001")
+        let damaged = try await repository.loadScript(id: "script-first-sample-001")
         XCTAssertTrue(damaged.lines.isEmpty)
 
         let source = StubScriptSource(scripts: [
-            Fixtures.script(id: "script-quijote-001", title: "Quijote", lineCount: 4, roleIds: ["quijote", "sancho"]),
+            Fixtures.script(id: "script-first-sample-001", title: "Quijote", lineCount: 4, roleIds: ["quijote", "sancho"]),
             Fixtures.script(id: "script-second-sample-001", title: "Cuestión", lineCount: 6, roleIds: ["marido"])
         ])
         try await repository.seedSamples(from: source)
 
-        let quijote = try await repository.loadScript(id: "script-quijote-001")
+        let quijote = try await repository.loadScript(id: "script-first-sample-001")
         XCTAssertEqual(quijote.lines.map(\.id), ["l1", "l2", "l3", "l4"])
         let cuestion = try await repository.loadScript(id: "script-second-sample-001")
         XCTAssertEqual(cuestion.lines.map(\.text), (1...6).map { "Cuestión \($0)" }, "Cuestión keeps its stored lines")
