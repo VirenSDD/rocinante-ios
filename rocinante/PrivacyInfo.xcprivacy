@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!--
+  Rocinante privacy manifest (R7).
+  - No tracking and no tracking domains: the app makes no network requests.
+  - No collected data: scripts stay on the device, and speech recognition is
+    forced on-device (requiresOnDeviceRecognition = true), so audio and
+    transcripts never leave it.
+  - No required-reason APIs are called by the app's own code. Update this
+    file if that changes (e.g. UserDefaults / @AppStorage → NSPrivacyAccessedAPICategoryUserDefaults).
+-->
+<dict>
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array/>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array/>
+</dict>
+</plist>

@@ -103,13 +103,23 @@ public final class SwiftDataScriptRepository: ScriptRepository, @unchecked Senda
     ///   - repairs samples that have no lines left: before T0, line ids were
     ///     globally unique, so two samples sharing ids like "l1" lost lines
     ///     to each other (the Quijote scene ended up empty);
+    ///   - corrects sample lines still holding a known old text and deletes
+    ///     retired samples (`SampleCorrections`);
     ///   - then removes duplicate copies (`ScriptDeduplicator`).
     /// Samples the user edited are otherwise left alone.
     public func seedSamples(
         from source: ScriptRepository,
-        corrections: SampleCorrections.Table = SampleCorrections.all
+        corrections: SampleCorrections.Table = SampleCorrections.all,
+        retiredSampleIDs: Set<String> = SampleCorrections.retiredSampleIDs
     ) async throws {
         var changed = false
+        // Retired samples (e.g. removed for copyright) go away, edits included:
+        // the reason they were retired applies to edited copies too.
+        for id in retiredSampleIDs {
+            let retired = try fetchAllCopies(id: id).filter(\.isSample)
+            retired.forEach(context.delete)
+            if !retired.isEmpty { changed = true }
+        }
         for summary in try await source.availableScripts() {
             let sample = try await source.loadScript(id: summary.id)
             if let existing = try fetchScript(id: sample.id) {

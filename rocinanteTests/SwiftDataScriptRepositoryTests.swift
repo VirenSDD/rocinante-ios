@@ -150,8 +150,8 @@ final class SwiftDataScriptRepositoryTests: XCTestCase {
 
     private var samples: StubScriptSource {
         StubScriptSource(scripts: [
-            Fixtures.script(id: "script-quijote-001", title: "Quijote", lineCount: 4, roleIds: ["quijote", "sancho"]),
-            Fixtures.script(id: "script-cuestion-honor-001", title: "Cuestión", lineCount: 66, roleIds: ["marido", "mujer", "amante"])
+            Fixtures.script(id: "script-first-sample-001", title: "Quijote", lineCount: 4, roleIds: ["quijote", "sancho"]),
+            Fixtures.script(id: "script-second-sample-001", title: "Cuestión", lineCount: 66, roleIds: ["marido", "mujer", "amante"])
         ])
     }
 
@@ -162,7 +162,7 @@ final class SwiftDataScriptRepositoryTests: XCTestCase {
         let summaries = try await repository.availableScripts()
         XCTAssertEqual(summaries.count, 2)
         XCTAssertEqual(try count(PersistedScriptLine.self), 70)
-        let quijote = try await repository.loadScript(id: "script-quijote-001")
+        let quijote = try await repository.loadScript(id: "script-first-sample-001")
         XCTAssertEqual(quijote.lines.count, 4, "Both samples keep their own l1…l4")
         let stored = try container.mainContext.fetch(FetchDescriptor<PersistedScript>())
         XCTAssertTrue(stored.allSatisfy(\.isSample))
@@ -170,26 +170,26 @@ final class SwiftDataScriptRepositoryTests: XCTestCase {
 
     func test_seeding_repairsSampleThatLostItsLines() async throws {
         // The pre-T0 damage: the Quijote sample exists but has no lines.
-        try await repository.save(Script(id: "script-quijote-001", title: "Quijote", language: "es-ES",
+        try await repository.save(Script(id: "script-first-sample-001", title: "Quijote", language: "es-ES",
                                          roles: [Role(id: "quijote", name: "Quijote")], lines: [], userRoleId: "quijote"))
 
         try await repository.seedSamples(from: samples)
 
-        let quijote = try await repository.loadScript(id: "script-quijote-001")
+        let quijote = try await repository.loadScript(id: "script-first-sample-001")
         XCTAssertEqual(quijote.lines.count, 4)
         XCTAssertEqual(quijote.roles.map(\.id), ["quijote", "sancho"])
     }
 
     func test_seeding_leavesUserEditsToSamplesAlone() async throws {
         try await repository.seedSamples(from: samples)
-        var edited = try await repository.loadScript(id: "script-quijote-001")
+        var edited = try await repository.loadScript(id: "script-first-sample-001")
         edited = Script(id: edited.id, title: "Mi Quijote", language: edited.language, roles: edited.roles,
                         lines: Array(edited.lines.prefix(2)), userRoleId: edited.userRoleId)
         try await repository.save(edited)
 
         try await repository.seedSamples(from: samples)
 
-        let reloaded = try await repository.loadScript(id: "script-quijote-001")
+        let reloaded = try await repository.loadScript(id: "script-first-sample-001")
         XCTAssertEqual(reloaded.title, "Mi Quijote")
         XCTAssertEqual(reloaded.lines.count, 2)
     }
@@ -200,7 +200,7 @@ final class SwiftDataScriptRepositoryTests: XCTestCase {
     /// holding `oldL2`, then marks it as a sample.
     private func storeOldQuijote(l2 oldL2: String) async throws {
         try await repository.seedSamples(from: samples, corrections: [:])
-        let old = try await repository.loadScript(id: "script-quijote-001")
+        let old = try await repository.loadScript(id: "script-first-sample-001")
         let lines = old.lines.map { line in
             line.id == "l2" ? ScriptLine(id: "l2", roleId: line.roleId, text: oldL2, order: line.order) : line
         }
@@ -209,7 +209,7 @@ final class SwiftDataScriptRepositoryTests: XCTestCase {
     }
 
     private let corrections: SampleCorrections.Table = [
-        "script-quijote-001": ["l2": ["Texto antiguo — dijo Sancho."]]
+        "script-first-sample-001": ["l2": ["Texto antiguo — dijo Sancho."]]
     ]
 
     func test_seeding_correctsSampleLineStillHoldingTheOldText() async throws {
@@ -217,7 +217,7 @@ final class SwiftDataScriptRepositoryTests: XCTestCase {
 
         try await repository.seedSamples(from: samples, corrections: corrections)
 
-        let quijote = try await repository.loadScript(id: "script-quijote-001")
+        let quijote = try await repository.loadScript(id: "script-first-sample-001")
         XCTAssertEqual(quijote.lines.first { $0.id == "l2" }?.text, "Quijote línea 2",
                        "The bundled text replaces the old one")
         XCTAssertEqual(quijote.lines.count, 4)
@@ -229,8 +229,69 @@ final class SwiftDataScriptRepositoryTests: XCTestCase {
 
         try await repository.seedSamples(from: samples, corrections: corrections)
 
-        let quijote = try await repository.loadScript(id: "script-quijote-001")
+        let quijote = try await repository.loadScript(id: "script-first-sample-001")
         XCTAssertEqual(quijote.lines.first { $0.id == "l2" }?.text, "Mi propia versión")
+    }
+
+    func test_seeding_deletesRetiredSamples() async throws {
+        try await repository.seedSamples(from: samples, retiredSampleIDs: [])
+        try await repository.save(Fixtures.script(id: "mine", title: "Mío"))
+
+        try await repository.seedSamples(
+            from: StubScriptSource(scripts: [samples.scripts[0]]),
+            retiredSampleIDs: ["script-second-sample-001"]
+        )
+
+        let ids = try await repository.availableScripts().map(\.id).sorted()
+        XCTAssertEqual(ids, ["mine", "script-first-sample-001"])
+        XCTAssertEqual(try count(PersistedScriptLine.self), 4 + 3, "The retired sample's lines go too")
+    }
+
+    func test_seeding_neverDeletesAUserScriptSharingARetiredId() async throws {
+        try await repository.save(Fixtures.script(id: "script-second-sample-001", title: "Mío"))
+
+        try await repository.seedSamples(
+            from: StubScriptSource(scripts: [samples.scripts[0]]),
+            retiredSampleIDs: ["script-second-sample-001"]
+        )
+
+        let mine = try await repository.loadScript(id: "script-second-sample-001")
+        XCTAssertEqual(mine.title, "Mío", "Only stored samples are retired")
+    }
+
+    /// The bundle no longer ships a retired sample.
+    func test_bundledSamples_includeNoRetiredSample() async throws {
+        let ids = try await BundleScriptRepository().availableScripts().map(\.id)
+        XCTAssertFalse(ids.isEmpty)
+        XCTAssertTrue(SampleCorrections.retiredSampleIDs.isDisjoint(with: ids))
+    }
+
+    /// The bundled scene is well formed and has what the sample is meant to
+    /// show: several characters, a narrator the app can voice, and small
+    /// parts with long gaps between their lines (for "Ir a mi siguiente
+    /// intervención").
+    func test_bundledSample_isAWellFormedMultiCharacterScene() async throws {
+        let bundle = BundleScriptRepository()
+        let summaries = try await bundle.availableScripts()
+        XCTAssertEqual(summaries.map(\.id), ["script-quijote-molinos-001"])
+        let script = try await bundle.loadScript(id: "script-quijote-molinos-001")
+
+        XCTAssertEqual(Set(script.lines.map(\.id)).count, script.lines.count, "Line ids are unique")
+        XCTAssertEqual(script.orderedLines.map(\.order), Array(0..<script.lines.count), "Orders are contiguous")
+        let roleIds = Set(script.roles.map(\.id))
+        XCTAssertTrue(script.lines.allSatisfy { roleIds.contains($0.roleId) }, "Every line has a known role")
+        XCTAssertTrue(roleIds.contains(script.userRoleId))
+        XCTAssertTrue(roleIds.isSubset(of: Set(script.lines.map(\.roleId))), "Every role speaks")
+        XCTAssertGreaterThanOrEqual(script.roles.count, 5)
+        XCTAssertTrue(roleIds.contains("narrador"))
+
+        // Playing the friar, the jump from line 1 skips most of the scene.
+        let asFriar = Script(id: script.id, title: script.title, language: script.language,
+                             roles: script.roles, lines: script.lines, userRoleId: "fraile")
+        guard case let .cue(_, skipped) = asFriar.jumpToNextUserLine(from: asFriar.orderedLines[0]) else {
+            return XCTFail("Expected a jump to the friar's cue")
+        }
+        XCTAssertGreaterThanOrEqual(skipped.count, 10)
     }
 
     /// The real correction table matches the bundled Quijote: its old texts
@@ -252,7 +313,7 @@ final class SwiftDataScriptRepositoryTests: XCTestCase {
         // Simulate a second copy arriving (e.g. from another device).
         try await repository.seedSamples(from: samples)
         let context = container.mainContext
-        let copy = PersistedScript(id: "script-quijote-001", title: "Copia vacía", language: "es-ES", userRoleId: "quijote")
+        let copy = PersistedScript(id: "script-first-sample-001", title: "Copia vacía", language: "es-ES", userRoleId: "quijote")
         context.insert(copy)
         try context.save()
         XCTAssertEqual(try count(PersistedScript.self), 3)
@@ -260,7 +321,7 @@ final class SwiftDataScriptRepositoryTests: XCTestCase {
         try await repository.seedSamples(from: samples)
 
         XCTAssertEqual(try count(PersistedScript.self), 2)
-        let quijote = try await repository.loadScript(id: "script-quijote-001")
+        let quijote = try await repository.loadScript(id: "script-first-sample-001")
         XCTAssertEqual(quijote.title, "Quijote", "The complete copy survives")
     }
 
