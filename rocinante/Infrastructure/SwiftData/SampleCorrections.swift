@@ -3,8 +3,10 @@
 //  rocinante
 //
 //  Fixes to the bundled sample scripts that must also reach installs that
-//  already saved the old text. Seeding only touches a line whose stored
-//  text is exactly one of its previous versions, so user edits are kept.
+//  already saved them:
+//   - corrected lines: seeding only touches a line whose stored text is
+//     exactly one of its previous versions, so user edits are kept;
+//   - retired samples: removed from stores that still hold them.
 //
 
 import Foundation
@@ -20,5 +22,11 @@ public nonisolated enum SampleCorrections {
             // The narration ("dijo Sancho Panza") was read aloud as dialogue.
             "l2": ["¿Qué gigantes? — dijo Sancho Panza."]
         ]
+    ]
+
+    /// Samples no longer bundled. Seeding deletes their stored copies.
+    public static let retiredSampleIDs: Set<String> = [
+        // "Una cuestión de honor": a modern play, likely under copyright (R4).
+        "script-cuestion-honor-001"
     ]
 }

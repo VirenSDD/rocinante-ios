@@ -44,7 +44,7 @@ final class SchemaMigrationTests: XCTestCase {
         context.insert(quijote)
         quijote.roles = [SchemaV1.PersistedRole(id: "quijote", name: "Don Quijote"), SchemaV1.PersistedRole(id: "sancho", name: "Sancho")]
 
-        let cuestion = SchemaV1.PersistedScript(id: "script-cuestion-honor-001", title: "Cuestión", language: "es-ES", userRoleId: "marido")
+        let cuestion = SchemaV1.PersistedScript(id: "script-second-sample-001", title: "Cuestión", language: "es-ES", userRoleId: "marido")
         context.insert(cuestion)
         cuestion.roles = [SchemaV1.PersistedRole(id: "marido", name: "Marido")]
         cuestion.lines = (1...6).map { SchemaV1.PersistedScriptLine(id: "l\($0)", roleId: "marido", text: "Cuestión \($0)", order: $0 - 1) }
@@ -70,13 +70,13 @@ final class SchemaMigrationTests: XCTestCase {
 
         let source = StubScriptSource(scripts: [
             Fixtures.script(id: "script-quijote-001", title: "Quijote", lineCount: 4, roleIds: ["quijote", "sancho"]),
-            Fixtures.script(id: "script-cuestion-honor-001", title: "Cuestión", lineCount: 6, roleIds: ["marido"])
+            Fixtures.script(id: "script-second-sample-001", title: "Cuestión", lineCount: 6, roleIds: ["marido"])
         ])
         try await repository.seedSamples(from: source)
 
         let quijote = try await repository.loadScript(id: "script-quijote-001")
         XCTAssertEqual(quijote.lines.map(\.id), ["l1", "l2", "l3", "l4"])
-        let cuestion = try await repository.loadScript(id: "script-cuestion-honor-001")
+        let cuestion = try await repository.loadScript(id: "script-second-sample-001")
         XCTAssertEqual(cuestion.lines.map(\.text), (1...6).map { "Cuestión \($0)" }, "Cuestión keeps its stored lines")
         let all = try await repository.availableScripts()
         XCTAssertEqual(all.count, 3)

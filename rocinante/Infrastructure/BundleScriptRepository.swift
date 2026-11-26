@@ -15,7 +15,7 @@ public struct BundleScriptRepository: ScriptRepository {
     private let bundle: Bundle
 
     public init(
-        resourceNames: [String] = ["sample_script", "cuestion_de_honor"],
+        resourceNames: [String] = ["sample_script"],
         bundle: Bundle = .main
     ) {
         self.resourceNames = resourceNames

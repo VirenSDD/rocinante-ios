@@ -151,7 +151,7 @@ final class SwiftDataScriptRepositoryTests: XCTestCase {
     private var samples: StubScriptSource {
         StubScriptSource(scripts: [
             Fixtures.script(id: "script-quijote-001", title: "Quijote", lineCount: 4, roleIds: ["quijote", "sancho"]),
-            Fixtures.script(id: "script-cuestion-honor-001", title: "Cuestión", lineCount: 66, roleIds: ["marido", "mujer", "amante"])
+            Fixtures.script(id: "script-second-sample-001", title: "Cuestión", lineCount: 66, roleIds: ["marido", "mujer", "amante"])
         ])
     }
 
@@ -231,6 +231,39 @@ final class SwiftDataScriptRepositoryTests: XCTestCase {
 
         let quijote = try await repository.loadScript(id: "script-quijote-001")
         XCTAssertEqual(quijote.lines.first { $0.id == "l2" }?.text, "Mi propia versión")
+    }
+
+    func test_seeding_deletesRetiredSamples() async throws {
+        try await repository.seedSamples(from: samples, retiredSampleIDs: [])
+        try await repository.save(Fixtures.script(id: "mine", title: "Mío"))
+
+        try await repository.seedSamples(
+            from: StubScriptSource(scripts: [samples.scripts[0]]),
+            retiredSampleIDs: ["script-second-sample-001"]
+        )
+
+        let ids = try await repository.availableScripts().map(\.id).sorted()
+        XCTAssertEqual(ids, ["mine", "script-quijote-001"])
+        XCTAssertEqual(try count(PersistedScriptLine.self), 4 + 3, "The retired sample's lines go too")
+    }
+
+    func test_seeding_neverDeletesAUserScriptSharingARetiredId() async throws {
+        try await repository.save(Fixtures.script(id: "script-second-sample-001", title: "Mío"))
+
+        try await repository.seedSamples(
+            from: StubScriptSource(scripts: [samples.scripts[0]]),
+            retiredSampleIDs: ["script-second-sample-001"]
+        )
+
+        let mine = try await repository.loadScript(id: "script-second-sample-001")
+        XCTAssertEqual(mine.title, "Mío", "Only stored samples are retired")
+    }
+
+    /// The bundle no longer ships a retired sample.
+    func test_bundledSamples_includeNoRetiredSample() async throws {
+        let ids = try await BundleScriptRepository().availableScripts().map(\.id)
+        XCTAssertFalse(ids.isEmpty)
+        XCTAssertTrue(SampleCorrections.retiredSampleIDs.isDisjoint(with: ids))
     }
 
     /// The real correction table matches the bundled Quijote: its old texts
