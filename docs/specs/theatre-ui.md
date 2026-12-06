@@ -386,7 +386,11 @@ Replace the fixed 280 pt cap with a width relative to the container (e.g.
 ~60–70 characters). Use `containerRelativeFrame` or the stage insets from T2.
 
 **Acceptance**
-- [ ] Comfortable line length on 320 pt iPhone, unfolded Duo, and 13" iPad.
+- [x] Comfortable line length on 320 pt iPhone, unfolded Duo, and 13" iPad.
+
+**Done:** `BubbleWidth.maxTextWidth` — 75 % of the column (at least 280 pt,
+always leaving a 44 pt gap on the other side), with the text capped at a
+500 pt reading measure scaled with Dynamic Type. Covered by `BubbleWidthTests`.
 
 ---
 

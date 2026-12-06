@@ -19,6 +19,15 @@ struct SessionView: View {
     @State private var expandedJumps: Set<String> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// Width of the conversation column, measured from the scroll view (T9).
+    @State private var conversationWidth: CGFloat = 0
+    /// Longest comfortable line of bubble text (~65 characters of `.callout`),
+    /// scaled with Dynamic Type.
+    @ScaledMetric(relativeTo: .callout) private var readingMeasure: CGFloat = 500
+
+    /// Horizontal padding around the conversation column.
+    private static let conversationPadding: CGFloat = 16
+
     /// Stable palette of tints for non-user roles. Roles are assigned
     /// deterministically by their id hash so the same role keeps its
     /// color across scrolls, re-renders and app launches.
@@ -89,8 +98,11 @@ struct SessionView: View {
                                 .padding(.top, 8)
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, Self.conversationPadding)
                     .padding(.vertical, 20)
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                    conversationWidth = width
                 }
                 .onChange(of: viewModel.currentLine?.id) { _, newId in
                     guard let newId else { return }
@@ -125,7 +137,11 @@ struct SessionView: View {
                                : nil,
             mismatchInfo: (line.id == viewModel.currentLine?.id
                            ? mismatchDetails
-                           : nil)
+                           : nil),
+            maxTextWidth: BubbleWidth.maxTextWidth(
+                contentWidth: conversationWidth - 2 * Self.conversationPadding,
+                readingMeasure: readingMeasure
+            )
         )
         .id(line.id)
     }
@@ -476,10 +492,12 @@ private struct DialogueBubble: View {
     let tint: Color
     let liveTranscription: String?
     let mismatchInfo: (similarity: Double, transcript: String)?
+    /// Widest the text may get; see `BubbleWidth` (T9).
+    let maxTextWidth: CGFloat
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 4) {
-            if isUser { Spacer(minLength: 40) }
+            if isUser { Spacer(minLength: BubbleWidth.oppositeSideGap - 4) }
 
             VStack(alignment: alignment, spacing: 6) {
                 if let role {
@@ -502,7 +520,7 @@ private struct DialogueBubble: View {
                 }
             }
 
-            if !isUser { Spacer(minLength: 40) }
+            if !isUser { Spacer(minLength: BubbleWidth.oppositeSideGap - 4) }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(a11yLabel)
@@ -530,7 +548,7 @@ private struct DialogueBubble: View {
                     .accessibilityAddTraits(.updatesFrequently)
             }
         }
-        .frame(maxWidth: 280, alignment: .leading)
+        .frame(maxWidth: maxTextWidth, alignment: .leading)
     }
 
     private var bubbleBackground: some View {
