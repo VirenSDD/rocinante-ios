@@ -1,0 +1,50 @@
+{
+  "sourceLanguage": "es",
+  "version": "1.0",
+  "strings": {
+    "CFBundleDisplayName": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rocinante"
+          }
+        }
+      }
+    },
+    "CFBundleName": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rocinante"
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rocinante usa el micrófono solo mientras ensayas, para escuchar tus líneas. El audio no se guarda ni sale de tu dispositivo."
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rocinante comprueba tus líneas con el reconocimiento de voz del propio dispositivo, sin conexión: tu voz no se envía a Apple ni a nadie."
+          }
+        }
+      }
+    }
+  }
+}

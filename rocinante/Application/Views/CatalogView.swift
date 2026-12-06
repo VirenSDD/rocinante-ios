@@ -15,6 +15,7 @@ struct CatalogView: View {
 
     @State private var editorSession: EditorSession?
     @State private var scriptPendingDeletion: ScriptSummary?
+    @State private var showingAbout = false
 
     var body: some View {
         Group {
@@ -27,6 +28,13 @@ struct CatalogView: View {
         .navigationTitle("Rocinante")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    showingAbout = true
+                } label: {
+                    Label("Acerca de Rocinante", systemImage: "info.circle")
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     editorSession = .creating
@@ -38,6 +46,9 @@ struct CatalogView: View {
         }
         .sheet(item: $editorSession) { session in
             editorSheet(for: session)
+        }
+        .sheet(isPresented: $showingAbout) {
+            AboutView()
         }
         .confirmationDialog(
             "¿Eliminar guion?",

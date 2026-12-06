@@ -931,8 +931,8 @@ real casts. The full theatre look lands in 1.1.
 | ID | Chore | Why it blocks 1.0 |
 |---|---|---|
 | R1 | Accept the Xcode licence, build and test with Xcode 27.2 / iOS 27 SDK | Nothing builds today; the 27 SDK gives iPhone Duo full-screen support |
-| R2 | Final bundle ID (reverse domain, e.g. `com.<owner>.rocinante`) | Cannot be changed after the first upload |
-| R3 | App icon: 1024 px light, dark and tinted variants | The icon set has no images; upload validation fails |
+| R2 | ✅ (`com.virensdd.rocinante`) Final bundle ID (reverse domain, e.g. `com.<owner>.rocinante`) | Cannot be changed after the first upload |
+| R3 | ✅ (windmill with speech-bubble sails, drawn by `tools/make_app_icon.swift`) App icon: 1024 px light, dark and tinted variants | The icon set has no images; upload validation fails |
 | R4 | Remove `cuestion_de_honor.json` (modern, likely copyrighted) or obtain written permission; keep public-domain samples only | Legal risk on the App Store and in a public repo |
 | R5 | Supported platforms: iPhone + iPad only (drop macOS / visionOS unless tested) | Each platform needs its own testing, screenshots and review |
 | R6 | `developmentRegion` = `es` (today `en` while the UI is Spanish); Spanish as primary App Store language | System-provided strings and the store listing should match the UI |
