@@ -84,8 +84,8 @@ struct CatalogView: View {
             LazyVStack(spacing: 16) {
                 sectionHeader
 
-                if case let .failed(message) = viewModel.phase {
-                    errorCard(message: message)
+                if case let .failed(failure) = viewModel.phase {
+                    FailureCard(failure: failure)
                 }
 
                 ForEach(viewModel.availableScripts) { summary in
@@ -145,29 +145,6 @@ struct CatalogView: View {
         .padding(.bottom, 4)
     }
 
-    private func errorCard(message: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("Detalle del error", systemImage: "exclamationmark.triangle.fill")
-                .font(.caption)
-                .fontWeight(.semibold)
-                .foregroundStyle(.red)
-                .labelStyle(.titleAndIcon)
-
-            Text(message)
-                .font(.callout)
-                .foregroundStyle(.primary)
-                .textSelection(.enabled)
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Color.red.opacity(0.3), lineWidth: 1)
-        )
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Error: \(message)")
-    }
 
     // MARK: - Editor sheet
 

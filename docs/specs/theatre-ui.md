@@ -940,7 +940,7 @@ real casts. The full theatre look lands in 1.1.
 | R8 | `ITSAppUsesNonExemptEncryption = NO` in Info settings | Avoids the export-compliance question on every upload |
 | R9 | Privacy policy + support page (e.g. GitHub Pages), App Privacy = "Data Not Collected", DSA trader status = non-trader (no monetisation in 1.0) | Required App Store Connect metadata; non-trader keeps personal address private |
 | R10 | Store listing: screenshots (6.9" iPhone, 13" iPad, iPhone Duo if requested), description, keywords, age rating | Required metadata |
-| R11 | Graceful failure paths: mic / speech permission denied (with link to Settings), language without on-device recognition, store-open failure (no `fatalError`) | Review guideline 2.1 (crashes/bugs) and 5.1.1 (permissions) |
+| R11 | ✅ Graceful failure paths: mic / speech permission denied (with link to Settings), language without on-device recognition, store-open failure (no `fatalError`). Done: `RehearsalFailure` + `FailureCard`, retry from the same line; the store error screen already existed | Review guideline 2.1 (crashes/bugs) and 5.1.1 (permissions) |
 | R12 | Tests green, plus a UI smoke test (launch → catalog → start rehearsal with mocks) | Confidence before TestFlight |
 | R13 | TestFlight beta with a real theatre group (1–2 weeks) | Real-world speech recognition and small-role usability |
 | R14 | Open-source prep (if the repo goes public at launch): `LICENSE`, `README`, personal author email in commits, check employment contract for side-project / IP clauses | Must be settled before publishing the code |

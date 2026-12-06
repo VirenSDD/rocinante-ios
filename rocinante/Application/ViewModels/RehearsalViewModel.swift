@@ -40,7 +40,7 @@ public final class RehearsalViewModel {
         case validating
         case mismatch(similarity: Double, lastTranscript: String)
         case finished
-        case failed(message: String)
+        case failed(RehearsalFailure)
     }
 
     // MARK: - Tunables
@@ -125,7 +125,7 @@ public final class RehearsalViewModel {
         do {
             availableScripts = try await scriptRepository.availableScripts()
         } catch {
-            phase = .failed(message: "Failed to load catalog: \(error)")
+            phase = .failed(RehearsalFailure(.loadFailed, detail: String(describing: error)))
         }
     }
 
@@ -135,7 +135,7 @@ public final class RehearsalViewModel {
         do {
             return try await scriptRepository.loadScript(id: id)
         } catch {
-            phase = .failed(message: "Failed to load script: \(error)")
+            phase = .failed(RehearsalFailure(.loadFailed, detail: String(describing: error)))
             return nil
         }
     }
@@ -146,7 +146,7 @@ public final class RehearsalViewModel {
             try await scriptRepository.delete(id: id)
             await loadCatalog()
         } catch {
-            phase = .failed(message: "Failed to delete script: \(error)")
+            phase = .failed(RehearsalFailure(.deleteFailed, detail: String(describing: error)))
         }
     }
 
@@ -172,7 +172,7 @@ public final class RehearsalViewModel {
 
                 // 2. Validate the role exists in the script.
                 guard loaded.roles.contains(where: { $0.id == userRoleId }) else {
-                    phase = .failed(message: "Role '\(userRoleId)' not found in script.")
+                    phase = .failed(RehearsalFailure(.roleNotFound, detail: "Role '\(userRoleId)' not found in script \(scriptId)."))
                     return
                 }
 
@@ -192,7 +192,7 @@ public final class RehearsalViewModel {
                 // 4. Kick off the loop.
                 processNextLine()
             } catch {
-                phase = .failed(message: "Failed to load script: \(error)")
+                phase = .failed(RehearsalFailure(.loadFailed, detail: String(describing: error)))
             }
         }
     }
@@ -288,6 +288,15 @@ public final class RehearsalViewModel {
         }
     }
 
+    /// Tries the current line again after a failure that offers `.retry` or
+    /// `.openSettings` (R11): e.g. the user granted the microphone in
+    /// Settings, downloaded a voice, or the recognizer became available.
+    /// Does nothing when there is no line to go back to.
+    public func retryAfterFailure() {
+        guard case .failed = phase, script != nil, currentLine != nil else { return }
+        processNextLine()
+    }
+
     /// Aborts any ongoing speech / transcription and resets the phase to `.idle`.
     public func stop() {
         cancelOngoingWork()
@@ -318,7 +327,7 @@ public final class RehearsalViewModel {
             } catch {
                 // An error from a line the user already skipped is not news.
                 guard !Task.isCancelled else { return }
-                phase = .failed(message: "TTS error: \(error)")
+                phase = .failed(.speaking(error, language: script.language))
             }
         }
     }
@@ -367,7 +376,7 @@ public final class RehearsalViewModel {
                 // After a skip/stop this task is cancelled; a late recognizer
                 // error must not replace the next line's state with `.failed`.
                 guard !Task.isCancelled else { return }
-                phase = .failed(message: "Transcription error: \(error)")
+                phase = .failed(.listening(error, language: script.language))
                 return
             }
             guard !Task.isCancelled else { return }
@@ -399,7 +408,7 @@ public final class RehearsalViewModel {
                 phase = .mismatch(similarity: similarity, lastTranscript: transcription)
             }
         } catch {
-            phase = .failed(message: "Semantic comparison error: \(error)")
+            phase = .failed(RehearsalFailure(.audioFailure, detail: String(describing: error)))
         }
     }
 

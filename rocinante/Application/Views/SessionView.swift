@@ -18,6 +18,7 @@ struct SessionView: View {
     /// line's id.
     @State private var expandedJumps: Set<String> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openURL) private var openURL
 
     /// Width of the conversation column, measured from the scroll view (T9).
     @State private var conversationWidth: CGFloat = 0
@@ -77,9 +78,11 @@ struct SessionView: View {
     // MARK: - Conversation
 
     @ViewBuilder private var conversation: some View {
-        if case let .failed(message) = viewModel.phase {
-            errorCard(message: message)
-                .padding(20)
+        if case let .failed(failure) = viewModel.phase {
+            ScrollView {
+                FailureCard(failure: failure)
+                    .padding(20)
+            }
         } else if let script = viewModel.script {
             ScrollViewReader { proxy in
                 ScrollView {
@@ -269,32 +272,6 @@ struct SessionView: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
-    // MARK: - Error card
-
-    private func errorCard(message: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("Detalle del error", systemImage: "exclamationmark.triangle.fill")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.red)
-                .symbolRenderingMode(.hierarchical)
-
-            Text(message)
-                .font(.callout)
-                .foregroundStyle(.primary)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(22)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(Color.red.opacity(0.3), lineWidth: 1)
-        )
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Error: \(message)")
-    }
-
     // MARK: - Action bar
 
     @ViewBuilder private var actionBar: some View {
@@ -340,14 +317,8 @@ struct SessionView: View {
                 .buttonBorderShape(.capsule)
             }
 
-        case .failed:
-            Button {
-                viewModel.returnToCatalog()
-            } label: {
-                actionLabel("Volver al catálogo", icon: "chevron.backward")
-            }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
+        case let .failed(failure):
+            failureActions(failure)
 
         case .mismatch:
             HStack(spacing: 12) {
@@ -377,6 +348,62 @@ struct SessionView: View {
                 skipButton
             }
         }
+    }
+
+    /// What can fix the failure comes first (R11).
+    @ViewBuilder
+    private func failureActions(_ failure: RehearsalFailure) -> some View {
+        let canRetry = viewModel.currentLine != nil
+        switch failure.recovery {
+        case .openSettings:
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { openSettingsButton; if canRetry { retryButton(prominent: false) } }
+                VStack(spacing: 8) { openSettingsButton; if canRetry { retryButton(prominent: false) } }
+            }
+        case .retry where canRetry:
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { retryButton(prominent: true); backToCatalogButton(prominent: false) }
+                VStack(spacing: 8) { retryButton(prominent: true); backToCatalogButton(prominent: false) }
+            }
+        case .retry, .none:
+            backToCatalogButton(prominent: true)
+        }
+    }
+
+    private var openSettingsButton: some View {
+        Button {
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                openURL(url)
+            }
+        } label: {
+            actionLabel("Abrir Ajustes", icon: "gear")
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.capsule)
+        .accessibilityHint("Abre los ajustes de Rocinante para dar el permiso")
+    }
+
+    @ViewBuilder
+    private func retryButton(prominent: Bool) -> some View {
+        let button = Button {
+            viewModel.retryAfterFailure()
+        } label: {
+            actionLabel("Reintentar", icon: "arrow.clockwise")
+        }
+        .buttonBorderShape(.capsule)
+        .accessibilityHint("Vuelve a intentar esta línea")
+        if prominent { button.buttonStyle(.borderedProminent) } else { button.buttonStyle(.bordered) }
+    }
+
+    @ViewBuilder
+    private func backToCatalogButton(prominent: Bool) -> some View {
+        let button = Button {
+            viewModel.returnToCatalog()
+        } label: {
+            actionLabel("Volver al catálogo", icon: "chevron.backward")
+        }
+        .buttonBorderShape(.capsule)
+        if prominent { button.buttonStyle(.borderedProminent) } else { button.buttonStyle(.bordered) }
     }
 
     private var skipButton: some View {

@@ -497,4 +497,82 @@ final class RehearsalViewModelTests: XCTestCase {
         sut.viewModel.startRehearsal(scriptId: "test-script", as: "quijote")
         XCTAssertTrue(sut.viewModel.jumpedLineIDs.isEmpty)
     }
+
+    // MARK: - Failures (R11)
+
+    private func failure(of viewModel: RehearsalViewModel) -> RehearsalFailure? {
+        if case let .failed(failure) = viewModel.phase { return failure }
+        return nil
+    }
+
+    func test_microphoneDenied_explainsAndOffersSettings() async {
+        let sut = makeSUT()
+        sut.transcriber.permissionsErrorToThrow = AudioTranscriptionError.microphonePermissionDenied
+
+        sut.viewModel.startRehearsal(scriptId: "test-script", as: "quijote")
+        await waitFor("failed phase") { self.failure(of: sut.viewModel) != nil }
+
+        let failure = failure(of: sut.viewModel)
+        XCTAssertEqual(failure?.kind, .microphoneDenied)
+        XCTAssertEqual(failure?.recovery, .openSettings)
+        XCTAssertEqual(sut.transcriber.startCallCount, 0, "The mic must not open without permission")
+        XCTAssertEqual(sut.viewModel.currentLine?.id, "l1", "The session stays on the user's line")
+    }
+
+    func test_speechRecognitionDenied_offersSettings() async {
+        let sut = makeSUT()
+        sut.transcriber.permissionsErrorToThrow = AudioTranscriptionError.speechRecognitionPermissionDenied
+
+        sut.viewModel.startRehearsal(scriptId: "test-script", as: "quijote")
+        await waitFor("failed phase") { self.failure(of: sut.viewModel) != nil }
+
+        XCTAssertEqual(failure(of: sut.viewModel)?.kind, .speechRecognitionDenied)
+        XCTAssertEqual(failure(of: sut.viewModel)?.recovery, .openSettings)
+    }
+
+    func test_retryAfterGrantingPermission_listensAgain() async {
+        let sut = makeSUT()
+        sut.transcriber.permissionsErrorToThrow = AudioTranscriptionError.microphonePermissionDenied
+        sut.viewModel.startRehearsal(scriptId: "test-script", as: "quijote")
+        await waitFor("failed phase") { self.failure(of: sut.viewModel) != nil }
+
+        sut.transcriber.permissionsErrorToThrow = nil
+        let listening = expectation(description: "Listening after retry")
+        sut.transcriber.onStart = { _ in listening.fulfill() }
+        sut.viewModel.retryAfterFailure()
+
+        await fulfillment(of: [listening], timeout: 1.0)
+        XCTAssertEqual(sut.viewModel.phase, .listening)
+        XCTAssertEqual(sut.viewModel.currentLine?.id, "l1")
+    }
+
+    func test_noOnDeviceRecognition_namesTheLanguageAndOffersRetry() async {
+        let sut = makeSUT()
+        sut.transcriber.startErrorToThrow = AudioTranscriptionError.onDeviceUnavailable
+
+        sut.viewModel.startRehearsal(scriptId: "test-script", as: "quijote")
+        await waitFor("failed phase") { self.failure(of: sut.viewModel) != nil }
+
+        let failure = failure(of: sut.viewModel)
+        XCTAssertEqual(failure?.kind, .recognitionLanguageUnavailable(language: "es-ES"))
+        XCTAssertEqual(failure?.recovery, .retry)
+    }
+
+    func test_missingVoice_reportsVoiceUnavailable() async {
+        let sut = makeSUT()
+        sut.speaker.errorToThrow = TextToSpeechError.unsupportedLanguage("es-ES")
+
+        sut.viewModel.startRehearsal(scriptId: "test-script", as: "sancho")
+        await waitFor("failed phase") { self.failure(of: sut.viewModel) != nil }
+
+        XCTAssertEqual(failure(of: sut.viewModel)?.kind, .voiceUnavailable(language: "es-ES"))
+    }
+
+    func test_retryAfterFailure_outsideAFailure_doesNothing() async {
+        let sut = makeSUT()
+        sut.viewModel.retryAfterFailure()
+        XCTAssertEqual(sut.viewModel.phase, .idle)
+        XCTAssertEqual(sut.transcriber.startCallCount, 0)
+        XCTAssertEqual(sut.speaker.speakCallCount, 0)
+    }
 }
