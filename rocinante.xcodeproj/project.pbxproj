@@ -394,8 +394,9 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Rocinante necesita acceder al micrófono para escuchar tus líneas mientras ensayas el guion.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Rocinante reconoce tu voz para comprobar que tus líneas coinciden con el guion. El procesamiento se hace 100% en tu dispositivo.";
+				INFOPLIST_KEY_CFBundleDisplayName = Rocinante;
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Rocinante usa el micrófono solo mientras ensayas, para escuchar tus líneas. El audio no se guarda ni sale de tu dispositivo.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Rocinante comprueba tus líneas con el reconocimiento de voz del propio dispositivo, sin conexión: tu voz no se envía a Apple ni a nadie.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -409,7 +410,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = virensdd.rocinante;
+				PRODUCT_BUNDLE_IDENTIFIER = com.virensdd.rocinante;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -437,8 +438,9 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Rocinante necesita acceder al micrófono para escuchar tus líneas mientras ensayas el guion.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Rocinante reconoce tu voz para comprobar que tus líneas coinciden con el guion. El procesamiento se hace 100% en tu dispositivo.";
+				INFOPLIST_KEY_CFBundleDisplayName = Rocinante;
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Rocinante usa el micrófono solo mientras ensayas, para escuchar tus líneas. El audio no se guarda ni sale de tu dispositivo.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Rocinante comprueba tus líneas con el reconocimiento de voz del propio dispositivo, sin conexión: tu voz no se envía a Apple ni a nadie.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -452,7 +454,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = virensdd.rocinante;
+				PRODUCT_BUNDLE_IDENTIFIER = com.virensdd.rocinante;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -479,7 +481,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = virensdd.rocinanteTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.virensdd.rocinanteTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -503,7 +505,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = virensdd.rocinanteTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.virensdd.rocinanteTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -526,7 +528,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = virensdd.rocinanteUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.virensdd.rocinanteUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -549,7 +551,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = virensdd.rocinanteUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.virensdd.rocinanteUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
