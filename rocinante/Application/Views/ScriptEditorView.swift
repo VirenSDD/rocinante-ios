@@ -34,10 +34,13 @@ struct ScriptEditorView: View {
                 linesSection
                 if let error = viewModel.saveError {
                     Section {
-                        Label(error, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
-                            .symbolRenderingMode(.hierarchical)
-                            .font(.callout)
+                        Label {
+                            Text(error)
+                        } icon: {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.red)
+                        }
+                        .font(.callout)
                     }
                 }
             }
@@ -50,8 +53,16 @@ struct ScriptEditorView: View {
     // MARK: - Sections
 
     private var metadataSection: some View {
-        Section("Detalles") {
-            TextField("Título", text: $viewModel.title)
+        Section {
+            // Vertical so long titles wrap at large text sizes; a title is
+            // still one line, so Return is dropped.
+            TextField("Título", text: $viewModel.title, axis: .vertical)
+                .onChange(of: viewModel.title) { _, newValue in
+                    if newValue.contains("\n") {
+                        viewModel.title = newValue.replacingOccurrences(of: "\n", with: "")
+                        focusedField = nil
+                    }
+                }
                 .focused($focusedField, equals: .title)
                 .textInputAutocapitalization(.sentences)
                 .accessibilityLabel("Título del guion")
@@ -62,11 +73,13 @@ struct ScriptEditorView: View {
                 }
             }
             .accessibilityLabel("Idioma del guion")
+        } header: {
+            SectionTitle("Detalles")
         }
     }
 
     private var rolesSection: some View {
-        Section("Personajes") {
+        Section {
             ForEach(viewModel.roles) { role in
                 RoleRow(
                     role: role,
@@ -98,6 +111,8 @@ struct ScriptEditorView: View {
                 .disabled(newRoleName.trimmingCharacters(in: .whitespaces).isEmpty)
                 .accessibilityLabel("Añadir personaje")
             }
+        } header: {
+            SectionTitle("Personajes")
         }
     }
 
@@ -106,7 +121,7 @@ struct ScriptEditorView: View {
             if viewModel.lines.isEmpty {
                 Text("Añade la primera línea de diálogo.")
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color(.secondaryText))
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
@@ -142,17 +157,19 @@ struct ScriptEditorView: View {
                                : "Añade una nueva línea de diálogo")
         } header: {
             HStack {
-                Text("Diálogo")
+                SectionTitle("Diálogo")
                 Spacer()
                 if !viewModel.lines.isEmpty {
                     EditButton()
                         .font(.footnote)
                         .accessibilityLabel("Reordenar líneas")
+                        .accessibilityInputLabels(["Reordenar líneas", "Editar"])
                 }
             }
         } footer: {
             Text("Arrastra las líneas para cambiar su orden.")
                 .font(.footnote)
+                .foregroundStyle(Color(.secondaryText))
         }
     }
 
@@ -220,6 +237,7 @@ private struct RoleRow: View {
     let onDelete: () -> Void
 
     @State private var editingName: String
+    @FocusState private var isFocused: Bool
 
     init(role: Role, onRename: @escaping (String) -> Void, onDelete: @escaping () -> Void) {
         self.role = role
@@ -230,10 +248,15 @@ private struct RoleRow: View {
 
     var body: some View {
         HStack {
-            TextField("Nombre", text: $editingName)
-                .onSubmit { onRename(editingName) }
+            TextField("Nombre", text: $editingName, axis: .vertical)
+                .focused($isFocused)
                 .onChange(of: editingName) { _, newValue in
-                    onRename(newValue)
+                    if newValue.contains("\n") {
+                        editingName = newValue.replacingOccurrences(of: "\n", with: "")
+                        isFocused = false
+                    } else {
+                        onRename(newValue)
+                    }
                 }
                 .accessibilityLabel("Nombre del personaje \(role.name)")
 
@@ -246,6 +269,8 @@ private struct RoleRow: View {
                     .symbolRenderingMode(.hierarchical)
                     .imageScale(.large)
                     .foregroundStyle(.red)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Eliminar personaje \(role.name)")
@@ -301,12 +326,14 @@ private struct LineRow: View {
                     HStack(spacing: 4) {
                         Text(currentRoleName)
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color(.secondaryText))
                             .textCase(.uppercase)
                         Image(systemName: "chevron.down")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color(.secondaryText))
                     }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Personaje que dice esta línea")
                 .accessibilityValue(currentRoleName)
@@ -317,6 +344,8 @@ private struct LineRow: View {
                     Image(systemName: "minus.circle.fill")
                         .symbolRenderingMode(.hierarchical)
                         .foregroundStyle(.red)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Eliminar esta línea")

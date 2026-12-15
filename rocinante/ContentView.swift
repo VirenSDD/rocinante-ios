@@ -26,6 +26,9 @@ struct ContentView: View {
         switch stage {
         case let .ready(_, viewModel):
             RehearsalView(viewModel: viewModel)
+                #if DEBUG
+                .preferredColorScheme(UITestSupport.colorScheme)
+                #endif
                 .task {
                     if let repo = viewModel.repository as? SwiftDataScriptRepository {
                         try? await repo.seedSamples(from: BundleScriptRepository())
@@ -43,17 +46,37 @@ struct ContentView: View {
 
     private static func bootstrap() -> Stage {
         do {
-            let container = try PersistenceStack.makeContainer()
-            let viewModel = RehearsalViewModel(
-                scriptRepository: SwiftDataScriptRepository(container: container),
+            #if DEBUG
+            if UITestSupport.isActive {
+                return ready(
+                    container: try PersistenceStack.makeContainer(inMemory: true),
+                    transcriber: UITestSupport.makeTranscriber(),
+                    speaker: UITestSupport.makeSpeaker()
+                )
+            }
+            #endif
+            return ready(
+                container: try PersistenceStack.makeContainer(),
                 transcriber: AppleAudioTranscriptionService(),
-                speaker: AppleTextToSpeechService(),
-                semanticComparator: WordMatchComparisonService()
+                speaker: AppleTextToSpeechService()
             )
-            return .ready(container: container, viewModel: viewModel)
         } catch {
             return .failed(message: String(describing: error))
         }
+    }
+
+    private static func ready(
+        container: ModelContainer,
+        transcriber: AudioTranscriptionService,
+        speaker: TextToSpeechService
+    ) -> Stage {
+        let viewModel = RehearsalViewModel(
+            scriptRepository: SwiftDataScriptRepository(container: container),
+            transcriber: transcriber,
+            speaker: speaker,
+            semanticComparator: WordMatchComparisonService()
+        )
+        return .ready(container: container, viewModel: viewModel)
     }
 }
 
@@ -79,7 +102,7 @@ private struct StoreErrorView: View {
 
                 Text("Cierra la app y vuelve a abrirla. Si el problema continúa, puedes restablecer los datos locales: se borrarán los guiones guardados en este dispositivo.")
                     .font(.body)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color(.secondaryText))
                     .multilineTextAlignment(.center)
 
                 Button(role: .destructive) {

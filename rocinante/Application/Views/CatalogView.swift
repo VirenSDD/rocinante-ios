@@ -81,7 +81,7 @@ struct CatalogView: View {
                 .controlSize(.large)
             Text("Cargando catálogo…")
                 .font(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color(.secondaryText))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .combine)
@@ -102,24 +102,10 @@ struct CatalogView: View {
                 ForEach(viewModel.availableScripts) { summary in
                     CatalogRow(summary: summary) { roleId in
                         viewModel.startRehearsal(scriptId: summary.id, as: roleId)
+                    } actions: {
+                        scriptActions(for: summary)
                     }
-                    .contextMenu {
-                        Button {
-                            Task {
-                                if let script = await viewModel.loadScript(id: summary.id) {
-                                    editorSession = .editing(script)
-                                }
-                            }
-                        } label: {
-                            Label("Editar", systemImage: "pencil")
-                        }
-
-                        Button(role: .destructive) {
-                            scriptPendingDeletion = summary
-                        } label: {
-                            Label("Eliminar", systemImage: "trash")
-                        }
-                    }
+                    .contextMenu { scriptActions(for: summary) }
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button(role: .destructive) {
                             scriptPendingDeletion = summary
@@ -146,11 +132,32 @@ struct CatalogView: View {
         }
     }
 
+    /// Edit and delete, offered both in the row's "Opciones" button and on a
+    /// long press. The button needs no hidden gesture.
+    @ViewBuilder
+    private func scriptActions(for summary: ScriptSummary) -> some View {
+        Button {
+            Task {
+                if let script = await viewModel.loadScript(id: summary.id) {
+                    editorSession = .editing(script)
+                }
+            }
+        } label: {
+            Label("Editar", systemImage: "pencil")
+        }
+
+        Button(role: .destructive) {
+            scriptPendingDeletion = summary
+        } label: {
+            Label("Eliminar", systemImage: "trash")
+        }
+    }
+
     private var sectionHeader: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Elige un guion y el papel que quieres interpretar.")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color(.secondaryText))
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.bottom, 4)
@@ -194,34 +201,47 @@ private enum EditorSession: Identifiable {
 
 // MARK: - Row
 
-private struct CatalogRow: View {
+private struct CatalogRow<Actions: View>: View {
     let summary: ScriptSummary
     let onSelectRole: (String) -> Void
+    @ViewBuilder let actions: () -> Actions
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(summary.title)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .multilineTextAlignment(.leading)
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(summary.title)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading)
 
-                HStack(spacing: 6) {
-                    Text(localizedLanguageName(summary.language))
-                    Text("·")
-                    Text("\(summary.roles.count) \(summary.roles.count == 1 ? "personaje" : "personajes")")
+                    Text("\(localizedLanguageName(summary.language)) · \(summary.roles.count) \(summary.roles.count == 1 ? "personaje" : "personajes")")
+                        .font(.caption)
+                        .foregroundStyle(Color(.secondaryText))
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("\(summary.title), \(localizedLanguageName(summary.language)), \(summary.roles.count) personajes")
+                .accessibilityAddTraits(.isHeader)
+
+                Spacer(minLength: 0)
+
+                Menu {
+                    actions()
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.title3)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Opciones de \(summary.title)")
+                .accessibilityInputLabels(["Opciones", "Opciones de \(summary.title)"])
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(summary.title), \(localizedLanguageName(summary.language)), \(summary.roles.count) personajes")
 
             Divider()
 
             Text("Interpretar como")
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color(.secondaryText))
                 .accessibilityHidden(true)
 
             // Wraps onto more lines so every character stays visible, however
@@ -237,8 +257,9 @@ private struct CatalogRow: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .buttonBorderShape(.capsule)
-                        .tint(.accentColor)
+                        .tint(Color(.accentFill))
                         .accessibilityLabel("Empezar como \(role.name)")
+                        .accessibilityInputLabels([role.name, "Empezar como \(role.name)"])
                         .accessibilityHint("Comienza el ensayo interpretando el papel de \(role.name)")
                     }
             }

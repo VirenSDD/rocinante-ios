@@ -49,6 +49,7 @@ Clean-architecture layers, wired together in `ContentView` (composition root):
 | `rocinante/Application` | `RehearsalViewModel` (the rehearsal state machine), failures, SwiftUI views |
 | `rocinante/Infrastructure` | Speech recognition, text-to-speech, word matching, SwiftData persistence |
 | `rocinanteTests` | Unit tests with in-memory mocks |
+| `rocinanteUITests` | Smoke and accessibility audit tests (see [docs/accessibility.md](docs/accessibility.md)) |
 | `docs/specs` | Product and UI spec (`theatre-ui.md`), including the release plan |
 | `docs/*.html` | Support and privacy pages (GitHub Pages) |
 | `tools` | `make_app_icon.swift`, which draws the app icon |
