@@ -28,6 +28,7 @@ struct SessionView: View {
 
     /// Horizontal padding around the conversation column.
     private static let conversationPadding: CGFloat = 16
+    private static let finishedBannerID = "finished-banner"
 
     /// Stable palette of tints for non-user roles. Roles are assigned
     /// deterministically by their id hash so the same role keeps its
@@ -43,24 +44,12 @@ struct SessionView: View {
                     .padding(.horizontal, 20)
                     .padding(.bottom, 12)
                     .padding(.top, 8)
-                    .background(.bar)
+                    .background(Color(.systemBackground))
             }
             .navigationTitle(viewModel.script?.title ?? "")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    VStack(spacing: 0) {
-                        Text(viewModel.script?.title ?? "")
-                            .font(.headline)
-                        if let role = viewModel.script?.userRole {
-                            Text("Interpretas a \(role.name)")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
+            .navigationSubtitle(viewModel.script?.userRole.map { "Interpretas a \($0.name)" } ?? "")
+            .onChange(of: viewModel.phase) { _, phase in announce(phase) }
             .sensoryFeedback(trigger: viewModel.phase) { oldPhase, newPhase in
                 switch (oldPhase, newPhase) {
                 case (_, .mismatch):
@@ -73,6 +62,26 @@ struct SessionView: View {
                     return nil
                 }
             }
+    }
+
+    // MARK: - Announcements
+
+    /// Tells VoiceOver users about results they would otherwise have to look
+    /// for. Only for phases where both the voice and the mic are off: an
+    /// announcement while listening would be picked up as the user's line.
+    private func announce(_ phase: RehearsalViewModel.RehearsalPhase) {
+        let message: String
+        switch phase {
+        case let .mismatch(_, transcript):
+            message = "No te he entendido. Escuché: \(transcript)"
+        case .finished:
+            message = "Ensayo completado"
+        case let .failed(failure):
+            message = "\(failure.title). \(failure.message)"
+        default:
+            return
+        }
+        AccessibilityNotification.Announcement(message).post()
     }
 
     // MARK: - Conversation
@@ -99,6 +108,7 @@ struct SessionView: View {
                         if viewModel.phase == .finished {
                             finishedBanner
                                 .padding(.top, 8)
+                                .id(Self.finishedBannerID)
                         }
                     }
                     .padding(.horizontal, Self.conversationPadding)
@@ -111,6 +121,12 @@ struct SessionView: View {
                     guard let newId else { return }
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) {
                         proxy.scrollTo(newId, anchor: .center)
+                    }
+                }
+                .onChange(of: viewModel.phase) { _, phase in
+                    guard phase == .finished else { return }
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) {
+                        proxy.scrollTo(Self.finishedBannerID, anchor: .bottom)
                     }
                 }
                 .onChange(of: viewModel.jumpedLineIDs.isEmpty) { _, isEmpty in
@@ -199,7 +215,7 @@ struct SessionView: View {
                 Text(title)
             }
             .font(.footnote.weight(.medium))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color(.secondaryText))
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .frame(minHeight: 44)
@@ -236,12 +252,11 @@ struct SessionView: View {
         HStack(spacing: 8) {
             Image(systemName: phaseIcon)
                 .symbolRenderingMode(.hierarchical)
-                .symbolEffect(.pulse, options: .repeating, isActive: viewModel.phase == .listening)
+                .symbolEffect(.pulse, options: .repeating, isActive: viewModel.phase == .listening && !reduceMotion)
                 .foregroundStyle(phaseColor)
                 .accessibilityHidden(true)
             Text(phaseLabel)
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(phaseColor)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
@@ -260,16 +275,17 @@ struct SessionView: View {
                 .font(.largeTitle)
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.green)
+                .accessibilityHidden(true)
             Text("Ensayo completado")
                 .font(.headline)
             Text("Buen trabajo. Vuelve al catálogo o repite este guion.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color(.secondaryText))
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .padding(24)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     // MARK: - Action bar
@@ -281,22 +297,16 @@ struct SessionView: View {
 
         case .appSpeaking:
             if let jump = viewModel.nextUserLineJump {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) {
-                        jumpButton(jump)
-                        skipButton
-                    }
-                    VStack(spacing: 8) {
-                        jumpButton(jump)
-                        skipButton
-                    }
+                ButtonPairLayout {
+                    jumpButton(jump)
+                    skipButton
                 }
             } else {
                 skipButton
             }
 
         case .finished:
-            HStack(spacing: 12) {
+            ButtonPairLayout {
                 Button {
                     if let scriptId = viewModel.script?.id,
                        let roleId = viewModel.script?.userRoleId {
@@ -314,6 +324,7 @@ struct SessionView: View {
                     actionLabel("Volver al catálogo", icon: "checkmark")
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(Color(.accentFill))
                 .buttonBorderShape(.capsule)
             }
 
@@ -321,26 +332,28 @@ struct SessionView: View {
             failureActions(failure)
 
         case .mismatch:
-            HStack(spacing: 12) {
+            ButtonPairLayout {
                 Button {
                     viewModel.processNextLine()
                 } label: {
                     actionLabel("Reintentar", icon: "arrow.clockwise")
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(Color(.accentFill))
                 .buttonBorderShape(.capsule)
 
                 skipButton
             }
 
         case .listening:
-            HStack(spacing: 12) {
+            ButtonPairLayout {
                 Button {
                     viewModel.validateUserSpeech(transcription: viewModel.liveTranscription)
                 } label: {
                     actionLabel("He terminado", icon: "checkmark")
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(Color(.accentFill))
                 .buttonBorderShape(.capsule)
                 .disabled(viewModel.liveTranscription.trimmingCharacters(in: .whitespaces).isEmpty)
                 .accessibilityHint("Confirma que has terminado de decir tu línea")
@@ -356,14 +369,14 @@ struct SessionView: View {
         let canRetry = viewModel.currentLine != nil
         switch failure.recovery {
         case .openSettings:
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { openSettingsButton; if canRetry { retryButton(prominent: false) } }
-                VStack(spacing: 8) { openSettingsButton; if canRetry { retryButton(prominent: false) } }
+            ButtonPairLayout {
+                openSettingsButton
+                if canRetry { retryButton(prominent: false) }
             }
         case .retry where canRetry:
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { retryButton(prominent: true); backToCatalogButton(prominent: false) }
-                VStack(spacing: 8) { retryButton(prominent: true); backToCatalogButton(prominent: false) }
+            ButtonPairLayout {
+                retryButton(prominent: true)
+                backToCatalogButton(prominent: false)
             }
         case .retry, .none:
             backToCatalogButton(prominent: true)
@@ -379,6 +392,7 @@ struct SessionView: View {
             actionLabel("Abrir Ajustes", icon: "gear")
         }
         .buttonStyle(.borderedProminent)
+        .tint(Color(.accentFill))
         .buttonBorderShape(.capsule)
         .accessibilityHint("Abre los ajustes de Rocinante para dar el permiso")
     }
@@ -392,7 +406,7 @@ struct SessionView: View {
         }
         .buttonBorderShape(.capsule)
         .accessibilityHint("Vuelve a intentar esta línea")
-        if prominent { button.buttonStyle(.borderedProminent) } else { button.buttonStyle(.bordered) }
+        if prominent { button.buttonStyle(.borderedProminent).tint(Color(.accentFill)) } else { button.buttonStyle(.bordered) }
     }
 
     @ViewBuilder
@@ -403,7 +417,7 @@ struct SessionView: View {
             actionLabel("Volver al catálogo", icon: "chevron.backward")
         }
         .buttonBorderShape(.capsule)
-        if prominent { button.buttonStyle(.borderedProminent) } else { button.buttonStyle(.bordered) }
+        if prominent { button.buttonStyle(.borderedProminent).tint(Color(.accentFill)) } else { button.buttonStyle(.bordered) }
     }
 
     private var skipButton: some View {
@@ -430,6 +444,7 @@ struct SessionView: View {
             }
         }
         .buttonStyle(.borderedProminent)
+        .tint(Color(.accentFill))
         .buttonBorderShape(.capsule)
         .accessibilityHint({
             switch jump {
@@ -497,7 +512,7 @@ struct SessionView: View {
 
     private func tint(for roleId: String, in script: Script) -> Color {
         if roleId == script.userRoleId {
-            return .accentColor
+            return Color(.accentFill)
         }
         // Deterministic hash of the roleId onto the palette. Same input →
         // same color across launches (unlike Swift's default `hashValue`
@@ -528,11 +543,19 @@ private struct DialogueBubble: View {
 
             VStack(alignment: alignment, spacing: 6) {
                 if let role {
-                    Text(role.name)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(tint)
-                        .textCase(.uppercase)
-                        .padding(.horizontal, 6)
+                    // The colour lives in the dot: as text, most of the
+                    // palette is too faint to read.
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(tint)
+                            .frame(width: 8, height: 8)
+                        Text(role.name)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Color(.secondaryText))
+                            .textCase(.uppercase)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.horizontal, 6)
                 }
 
                 bubbleContent
@@ -570,8 +593,8 @@ private struct DialogueBubble: View {
                     .font(.footnote)
                     .italic()
                     .foregroundStyle(isEmpty
-                                     ? bubbleTextColor.opacity(0.6)
-                                     : bubbleTextColor.opacity(0.9))
+                                     ? bubbleTextColor.opacity(0.85)
+                                     : bubbleTextColor)
                     .accessibilityAddTraits(.updatesFrequently)
             }
         }
@@ -605,7 +628,7 @@ private struct DialogueBubble: View {
             Text("Similitud: \(String(format: "%.0f%%", similarity * 100))")
         }
         .font(.caption2)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Color(.secondaryText))
         .padding(.horizontal, 6)
     }
 

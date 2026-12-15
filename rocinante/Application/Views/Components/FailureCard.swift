@@ -28,7 +28,7 @@ struct FailureCard: View {
 
             Text(failure.message)
                 .font(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color(.secondaryText))
                 .fixedSize(horizontal: false, vertical: true)
 
             if let detail = failure.detail {
@@ -40,12 +40,12 @@ struct FailureCard: View {
                         .padding(.top, 4)
                 }
                 .font(.footnote)
-                .tint(.secondary)
+                .tint(Color(.secondaryText))
             }
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .stroke(tint.opacity(0.3), lineWidth: 1)

@@ -42,7 +42,7 @@ struct AboutView: View {
                         .listRowBackground(Color.clear)
                 }
 
-                Section("Contacto") {
+                Section {
                     Link(destination: AppLinks.feedbackMail(version: versionText,
                                                            system: systemText,
                                                            device: UIDevice.current.model)) {
@@ -54,30 +54,36 @@ struct AboutView: View {
                     Link(destination: AppLinks.support) {
                         Label("Ayuda y preguntas frecuentes", systemImage: "questionmark.circle")
                     }
+                } header: {
+                    SectionTitle("Contacto")
                 }
 
-                Section("Privacidad") {
+                Section {
                     Text("Rocinante no recoge ningún dato. Tus guiones se quedan en este dispositivo y el reconocimiento de voz se hace en él, sin conexión.")
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color(.secondaryText))
                     Link(destination: AppLinks.privacyPolicy) {
                         Label("Política de privacidad", systemImage: "hand.raised")
                     }
+                } header: {
+                    SectionTitle("Privacidad")
                 }
 
-                Section("Créditos") {
+                Section {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Don Quijote — Los molinos y el vizcaíno")
                             .font(.callout.weight(.semibold))
                         Text("Adaptación de Miguel de Cervantes, Don Quijote de la Mancha, primera parte, capítulo VIII (dominio público), en ortografía moderna. Las intervenciones de la señora del coche son nuevas.")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color(.secondaryText))
                     }
                     .accessibilityElement(children: .combine)
                     Link(destination: AppLinks.sourceCode) {
                         Label("Código fuente", systemImage: "chevron.left.forwardslash.chevron.right")
                     }
                     LabeledContent("Licencia", value: "MIT")
+                } header: {
+                    SectionTitle("Créditos")
                 }
             }
             .navigationTitle("Acerca de")
@@ -101,11 +107,11 @@ struct AboutView: View {
                 .font(.title2.weight(.semibold))
             Text("Versión \(versionText)")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color(.secondaryText))
             Text("Ensaya tu papel: Rocinante lee a los demás personajes y te escucha a ti.")
                 .font(.callout)
                 .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color(.secondaryText))
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
