@@ -102,7 +102,7 @@ private struct StoreErrorView: View {
 
                 Text("Cierra la app y vuelve a abrirla. Si el problema continúa, puedes restablecer los datos locales: se borrarán los guiones guardados en este dispositivo.")
                     .font(.body)
-                    .foregroundStyle(Color(.secondaryText))
+                    .foregroundStyle(Theme.secondaryText)
                     .multilineTextAlignment(.center)
 
                 Button(role: .destructive) {

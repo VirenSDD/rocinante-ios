@@ -95,7 +95,11 @@ struct SessionView: View {
         } else if let script = viewModel.script {
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 12) {
+                    // Not lazy: a scene has at most a few hundred lines, and a
+                    // lazy stack guesses the height of rows it hasn't built.
+                    // Building them later (VoiceOver, the accessibility audit)
+                    // corrects the guess and shifts everything on screen.
+                    VStack(alignment: .leading, spacing: 12) {
                         phaseHeader
                         ForEach(timeline(in: script)) { item in
                             switch item {
@@ -124,9 +128,20 @@ struct SessionView: View {
                     }
                 }
                 .onChange(of: viewModel.phase) { _, phase in
-                    guard phase == .finished else { return }
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) {
-                        proxy.scrollTo(Self.finishedBannerID, anchor: .bottom)
+                        switch phase {
+                        case .finished:
+                            proxy.scrollTo(Self.finishedBannerID, anchor: .bottom)
+                        case .listening, .mismatch:
+                            // The actor's own line: keep its bottom (live
+                            // transcript, "Escuché…") above the buttons, which
+                            // centring would hide at large text sizes.
+                            if let id = viewModel.currentLine?.id {
+                                proxy.scrollTo(id, anchor: .bottom)
+                            }
+                        default:
+                            break
+                        }
                     }
                 }
                 .onChange(of: viewModel.jumpedLineIDs.isEmpty) { _, isEmpty in
@@ -215,7 +230,7 @@ struct SessionView: View {
                 Text(title)
             }
             .font(.footnote.weight(.medium))
-            .foregroundStyle(Color(.secondaryText))
+            .foregroundStyle(Theme.secondaryText)
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .frame(minHeight: 44)
@@ -280,7 +295,7 @@ struct SessionView: View {
                 .font(.headline)
             Text("Buen trabajo. Vuelve al catálogo o repite este guion.")
                 .font(.footnote)
-                .foregroundStyle(Color(.secondaryText))
+                .foregroundStyle(Theme.secondaryText)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
@@ -324,7 +339,7 @@ struct SessionView: View {
                     actionLabel("Volver al catálogo", icon: "checkmark")
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(Color(.accentFill))
+                .tint(Theme.accentFill)
                 .buttonBorderShape(.capsule)
             }
 
@@ -339,7 +354,7 @@ struct SessionView: View {
                     actionLabel("Reintentar", icon: "arrow.clockwise")
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(Color(.accentFill))
+                .tint(Theme.accentFill)
                 .buttonBorderShape(.capsule)
 
                 skipButton
@@ -353,7 +368,7 @@ struct SessionView: View {
                     actionLabel("He terminado", icon: "checkmark")
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(Color(.accentFill))
+                .tint(Theme.accentFill)
                 .buttonBorderShape(.capsule)
                 .disabled(viewModel.liveTranscription.trimmingCharacters(in: .whitespaces).isEmpty)
                 .accessibilityHint("Confirma que has terminado de decir tu línea")
@@ -392,7 +407,7 @@ struct SessionView: View {
             actionLabel("Abrir Ajustes", icon: "gear")
         }
         .buttonStyle(.borderedProminent)
-        .tint(Color(.accentFill))
+        .tint(Theme.accentFill)
         .buttonBorderShape(.capsule)
         .accessibilityHint("Abre los ajustes de Rocinante para dar el permiso")
     }
@@ -406,7 +421,7 @@ struct SessionView: View {
         }
         .buttonBorderShape(.capsule)
         .accessibilityHint("Vuelve a intentar esta línea")
-        if prominent { button.buttonStyle(.borderedProminent).tint(Color(.accentFill)) } else { button.buttonStyle(.bordered) }
+        if prominent { button.buttonStyle(.borderedProminent).tint(Theme.accentFill) } else { button.buttonStyle(.bordered) }
     }
 
     @ViewBuilder
@@ -417,7 +432,7 @@ struct SessionView: View {
             actionLabel("Volver al catálogo", icon: "chevron.backward")
         }
         .buttonBorderShape(.capsule)
-        if prominent { button.buttonStyle(.borderedProminent).tint(Color(.accentFill)) } else { button.buttonStyle(.bordered) }
+        if prominent { button.buttonStyle(.borderedProminent).tint(Theme.accentFill) } else { button.buttonStyle(.bordered) }
     }
 
     private var skipButton: some View {
@@ -444,7 +459,7 @@ struct SessionView: View {
             }
         }
         .buttonStyle(.borderedProminent)
-        .tint(Color(.accentFill))
+        .tint(Theme.accentFill)
         .buttonBorderShape(.capsule)
         .accessibilityHint({
             switch jump {
@@ -512,7 +527,7 @@ struct SessionView: View {
 
     private func tint(for roleId: String, in script: Script) -> Color {
         if roleId == script.userRoleId {
-            return Color(.accentFill)
+            return Theme.accentFill
         }
         // Deterministic hash of the roleId onto the palette. Same input →
         // same color across launches (unlike Swift's default `hashValue`
@@ -551,7 +566,7 @@ private struct DialogueBubble: View {
                             .frame(width: 8, height: 8)
                         Text(role.name)
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Color(.secondaryText))
+                            .foregroundStyle(Theme.secondaryText)
                             .textCase(.uppercase)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -581,7 +596,7 @@ private struct DialogueBubble: View {
     @ViewBuilder private var bubbleContent: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(line.text)
-                .font(.callout)
+                .scriptText(.callout)
                 .foregroundStyle(bubbleTextColor)
                 .fixedSize(horizontal: false, vertical: true)
                 .multilineTextAlignment(.leading)
@@ -628,7 +643,7 @@ private struct DialogueBubble: View {
             Text("Similitud: \(String(format: "%.0f%%", similarity * 100))")
         }
         .font(.caption2)
-        .foregroundStyle(Color(.secondaryText))
+        .foregroundStyle(Theme.secondaryText)
         .padding(.horizontal, 6)
     }
 

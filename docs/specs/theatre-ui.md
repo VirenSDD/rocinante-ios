@@ -130,11 +130,11 @@ Reference documents (check the current versions when implementing):
 | `accent` | Replaces system blue: curtain red for prominent buttons, gold for highlights |
 | `scriptFont` | Serif: `.system(.body, design: .serif)` (New York), Dynamic Type aware |
 | `uiFont` | System (SF Pro) for labels, buttons, metadata |
-| `dimmedLine` | Past lines at ~45% opacity, current line 100% |
+| `dimmedLine` | Past lines at 60% opacity, current line 100% (45% falls to 4.0:1 on the stage) |
 
 The catalog screen may keep a lighter "theatre lobby" feel (cream paper
 background in light mode) while the rehearsal screen is always the dark stage.
-This is decided in T1.
+Decided in T1: the light lobby for the catalog.
 
 ## 4. Codebase notes for implementers
 
@@ -191,9 +191,15 @@ the curtain red. Decide and document whether the catalog uses the dark stage
 or the light "lobby" look.
 
 **Acceptance**
-- [ ] All tokens from section 3 exist and are used by at least one preview.
-- [ ] Contrast of script text on `stageBackground` ≥ 4.5:1 (document the ratios).
-- [ ] No visual change elsewhere besides the accent colour.
+- [x] All tokens from section 3 exist and are used by at least one preview.
+- [x] Contrast of script text on `stageBackground` ≥ 4.5:1 (document the ratios).
+- [x] No visual change elsewhere besides the accent colour.
+
+**Done:** `Application/Theme/Theme.swift` (ratios in its header). The catalog
+keeps the light "lobby" look in the system's light and dark modes; the dark
+stage is for the rehearsal screen (T2). Script lines use the serif
+`scriptText()` style. The accent fill is lighter in dark mode (`C8304A`): the
+deep velvet red only reaches 1.9:1 against dark backgrounds.
 
 ---
 
