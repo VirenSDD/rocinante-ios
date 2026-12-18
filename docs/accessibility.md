@@ -38,7 +38,7 @@ fall short of 4.5:1. Each has an Increase Contrast variant.
 
 | Colour | Use |
 |---|---|
-| `AccentColor` | Links and tinted text on the app's backgrounds |
+| `AccentColor` | Links and tinted text on the app's backgrounds (curtain red, T1) |
 | `AccentFill` | Fill behind white text: prominent buttons, the user's bubbles |
 | `SecondaryText` | Supporting text, instead of `.secondary` |
 

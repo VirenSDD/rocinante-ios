@@ -61,7 +61,7 @@ struct AboutView: View {
                 Section {
                     Text("Rocinante no recoge ningún dato. Tus guiones se quedan en este dispositivo y el reconocimiento de voz se hace en él, sin conexión.")
                         .font(.callout)
-                        .foregroundStyle(Color(.secondaryText))
+                        .foregroundStyle(Theme.secondaryText)
                     Link(destination: AppLinks.privacyPolicy) {
                         Label("Política de privacidad", systemImage: "hand.raised")
                     }
@@ -75,7 +75,7 @@ struct AboutView: View {
                             .font(.callout.weight(.semibold))
                         Text("Adaptación de Miguel de Cervantes, Don Quijote de la Mancha, primera parte, capítulo VIII (dominio público), en ortografía moderna. Las intervenciones de la señora del coche son nuevas.")
                             .font(.footnote)
-                            .foregroundStyle(Color(.secondaryText))
+                            .foregroundStyle(Theme.secondaryText)
                     }
                     .accessibilityElement(children: .combine)
                     Link(destination: AppLinks.sourceCode) {
@@ -107,11 +107,11 @@ struct AboutView: View {
                 .font(.title2.weight(.semibold))
             Text("Versión \(versionText)")
                 .font(.footnote)
-                .foregroundStyle(Color(.secondaryText))
+                .foregroundStyle(Theme.secondaryText)
             Text("Ensaya tu papel: Rocinante lee a los demás personajes y te escucha a ti.")
                 .font(.callout)
                 .multilineTextAlignment(.center)
-                .foregroundStyle(Color(.secondaryText))
+                .foregroundStyle(Theme.secondaryText)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)

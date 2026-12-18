@@ -121,7 +121,7 @@ struct ScriptEditorView: View {
             if viewModel.lines.isEmpty {
                 Text("Añade la primera línea de diálogo.")
                     .font(.callout)
-                    .foregroundStyle(Color(.secondaryText))
+                    .foregroundStyle(Theme.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
@@ -169,7 +169,7 @@ struct ScriptEditorView: View {
         } footer: {
             Text("Arrastra las líneas para cambiar su orden.")
                 .font(.footnote)
-                .foregroundStyle(Color(.secondaryText))
+                .foregroundStyle(Theme.secondaryText)
         }
     }
 
@@ -326,11 +326,11 @@ private struct LineRow: View {
                     HStack(spacing: 4) {
                         Text(currentRoleName)
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Color(.secondaryText))
+                            .foregroundStyle(Theme.secondaryText)
                             .textCase(.uppercase)
                         Image(systemName: "chevron.down")
                             .font(.caption2)
-                            .foregroundStyle(Color(.secondaryText))
+                            .foregroundStyle(Theme.secondaryText)
                     }
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())

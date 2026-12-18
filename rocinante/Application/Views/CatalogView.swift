@@ -81,7 +81,7 @@ struct CatalogView: View {
                 .controlSize(.large)
             Text("Cargando catálogo…")
                 .font(.callout)
-                .foregroundStyle(Color(.secondaryText))
+                .foregroundStyle(Theme.secondaryText)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .combine)
@@ -157,7 +157,7 @@ struct CatalogView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Elige un guion y el papel que quieres interpretar.")
                 .font(.subheadline)
-                .foregroundStyle(Color(.secondaryText))
+                .foregroundStyle(Theme.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.bottom, 4)
@@ -217,7 +217,7 @@ private struct CatalogRow<Actions: View>: View {
 
                     Text("\(localizedLanguageName(summary.language)) · \(summary.roles.count) \(summary.roles.count == 1 ? "personaje" : "personajes")")
                         .font(.caption)
-                        .foregroundStyle(Color(.secondaryText))
+                        .foregroundStyle(Theme.secondaryText)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("\(summary.title), \(localizedLanguageName(summary.language)), \(summary.roles.count) personajes")
@@ -241,7 +241,7 @@ private struct CatalogRow<Actions: View>: View {
 
             Text("Interpretar como")
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(Color(.secondaryText))
+                .foregroundStyle(Theme.secondaryText)
                 .accessibilityHidden(true)
 
             // Wraps onto more lines so every character stays visible, however
@@ -257,7 +257,7 @@ private struct CatalogRow<Actions: View>: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .buttonBorderShape(.capsule)
-                        .tint(Color(.accentFill))
+                        .tint(Theme.accentFill)
                         .accessibilityLabel("Empezar como \(role.name)")
                         .accessibilityInputLabels([role.name, "Empezar como \(role.name)"])
                         .accessibilityHint("Comienza el ensayo interpretando el papel de \(role.name)")

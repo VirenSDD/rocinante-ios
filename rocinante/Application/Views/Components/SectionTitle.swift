@@ -18,6 +18,6 @@ struct SectionTitle: View {
 
     var body: some View {
         Text(title)
-            .foregroundStyle(Color(.secondaryText))
+            .foregroundStyle(Theme.secondaryText)
     }
 }
