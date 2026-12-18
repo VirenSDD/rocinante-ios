@@ -375,6 +375,57 @@ persist on the role.
 
 ---
 
+#### T27 · Hinge-driven curtain (iPhone Duo)
+
+- **Depends on:** T2, T8 (curtain view with an `openness` value)
+- **Size:** S
+- **Files:** `CurtainBackdrop.swift`, `SessionView.swift`, new
+  `Application/Views/Stage/HingeCurtain.swift`, `RehearsalViewModel.swift`
+  (pause / resume only).
+
+On an iPhone Duo the curtains follow the hinge: unfolding the phone opens
+them, folding it towards a tent or laptop shape draws them closed. The phone
+itself becomes the curtain rope.
+
+- **API:** SwiftUI `.onHingeChange { old, new in … }` (iOS 27.1+, so
+  `if #available(iOS 27.1, *)`; the app supports 26.5). `new.hinge` is a
+  `DeviceHinge` with `angle` (`Angle`, 0° shut … 180° flat) and `status`
+  (`.closed`, `.partiallyOpen`, `.fullyOpen`), or `nil` on devices without a
+  hinge or when the view leaves a hierarchy that reports one. With `nil`,
+  everything behaves exactly as T8.
+- **Mapping (pure, unit-tested):** `HingeCurtain.openness(for angle:)` maps
+  ~100° → 0 (closed) and ~170° → 1 (open), eased, clamped. Apple warns that
+  the rate and precision of angle updates are system policy, so animate
+  towards each new value with a short spring instead of jumping, and never
+  assume a fixed update frequency.
+- **Which screen:** when the hinge is shut the outer screen is lit and the
+  app runs there with the normal T8 curtains. Hinge tracking applies only
+  while the app is on the inner screen.
+- **Intermission ("Entreacto"):** closing past the threshold during a
+  rehearsal pauses it: speech and mic stop, the curtains meet, and a small
+  "Entreacto · abre el teléfono para continuar" card sits in front. Opening
+  again replays the current line (same path as `retryAfterFailure()` /
+  `processNextLine()`). Use hysteresis (pause below ~100°, resume above
+  ~120°) so a hand resting near the threshold doesn't flicker.
+- **Precedence:** T8's scripted opening and closing win while they play;
+  the hinge takes over afterwards. On `.finished` the curtains stay closed
+  whatever the angle.
+- **Never required:** the hinge is a shortcut, never the only way to do
+  something. Every action stays available by touch.
+- **Accessibility:** Reduce Motion → no live tracking; curtains cross-fade
+  between open and closed at the thresholds. VoiceOver announces
+  "Entreacto, ensayo en pausa" and "Se abre el telón".
+
+**Acceptance**
+- [ ] Simulator: `set_posture half_open` at 90°, 110°, 130°, 150°, 179° gives
+      closed → mostly closed → half → mostly open → open curtains.
+- [ ] Folding below the threshold during a line pauses within 0.5 s;
+      unfolding replays that line. No flicker when held at ~110°.
+- [ ] Non-Duo devices and iOS 26.x: identical to T8 (no hinge code runs).
+- [ ] Unit tests for the angle → openness mapping and the hysteresis.
+
+---
+
 #### T9 · Responsive bubble width (iPhone Duo / iPad)
 
 - **Depends on:** —
@@ -911,7 +962,7 @@ T0 ──┬── T5 (needs T4)
      └── T24 (scenes and acts)
 
 T1 (soft for most of Group A)
-T2 ── T8
+T2 ── T8 ── T27 (iPhone Duo hinge)
 T4 ──┬── T5
      └── T6
 
@@ -963,7 +1014,7 @@ real casts. The full theatre look lands in 1.1.
 ### 7.2 Version 1.1 — "El escenario"
 
 T2 curtains, T3 spotlight, T4 generated covers, T6 programme shelf, T7a
-character colours, T8 curtain open/close, T12 progress, T13 memory levels,
+character colours, T8 curtain open/close, T27 hinge-driven curtain (Duo), T12 progress, T13 memory levels,
 T26 resume.
 
 ### 7.3 Later
