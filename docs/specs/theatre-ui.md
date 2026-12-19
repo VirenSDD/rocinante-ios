@@ -225,9 +225,26 @@ and right edges and a valance (pelmet) across the top, with gold trim.
 
 **Acceptance**
 - [ ] Looks correct from 320 pt to 1366 pt wide, portrait and landscape.
-- [ ] Text never overlaps the curtains at any Dynamic Type size.
-- [ ] Reduce Motion → static; Reduce Transparency → no blur.
-- [ ] GPU usage idle-stable (no continuous redraw when the sway is off).
+  Checked: iPhone 18 Pro / Pro Max and iPad Pro 13" portrait. Not yet:
+  320 pt (previews only) and landscape.
+- [x] Text never overlaps the curtains at any Dynamic Type size.
+- [x] Reduce Motion → static; Reduce Transparency → no blur.
+- [x] GPU usage idle-stable (no continuous redraw when the sway is off).
+
+**Done:** `Application/Views/Stage/CurtainBackdrop.swift`. `StageMetrics`
+sizes the curtains (6 % of the width per side, 12–80 pt) and the valance
+(5 %, 16–52 pt); `SessionView` pads its content by the same numbers, so
+nothing sits under them. The rehearsal screen is always dark (forced dark
+colour scheme and a stage-coloured navigation bar). No sway: the backdrop is
+static, which also settles Reduce Motion, Low Power Mode and the GPU budget.
+Other characters' lines and the small capsules use the opaque
+`Theme.stageSurface` instead of the see-through system fill, whose contrast
+the accessibility audit can't judge over the curtains. Side effect: on
+iPhones the two action buttons no longer fit side by side and stack.
+On the iPhone 18 Pro Max the audit still flagged small labels close to the
+curtains ("SANCHO PANZA", "Similitud") that measure about 9.5–9.8:1, so on
+the rehearsal screens a contrast issue is now checked against the
+screenshot's pixels and only exempted at 4.5:1 or more.
 
 ---
 
@@ -990,16 +1007,16 @@ real casts. The full theatre look lands in 1.1.
 
 | ID | Chore | Why it blocks 1.0 |
 |---|---|---|
-| R1 | Accept the Xcode licence, build and test with Xcode 27.2 / iOS 27 SDK | Nothing builds today; the 27 SDK gives iPhone Duo full-screen support |
+| R1 | ✅ (Xcode 27.2, iOS 27.2 simulators) Accept the Xcode licence, build and test with Xcode 27.2 / iOS 27 SDK | Nothing builds today; the 27 SDK gives iPhone Duo full-screen support |
 | R2 | ✅ (`com.virensdd.rocinante`) Final bundle ID (reverse domain, e.g. `com.<owner>.rocinante`) | Cannot be changed after the first upload |
 | R3 | ✅ (windmill with speech-bubble sails, drawn by `tools/make_app_icon.swift`) App icon: 1024 px light, dark and tinted variants | The icon set has no images; upload validation fails |
-| R4 | Remove `cuestion_de_honor.json` (modern, likely copyrighted) or obtain written permission; keep public-domain samples only | Legal risk on the App Store and in a public repo |
-| R5 | Supported platforms: iPhone + iPad only (drop macOS / visionOS unless tested) | Each platform needs its own testing, screenshots and review |
-| R6 | `developmentRegion` = `es` (today `en` while the UI is Spanish); Spanish as primary App Store language | System-provided strings and the store listing should match the UI |
-| R7 | `PrivacyInfo.xcprivacy` (no tracking, no collected data, required-reason APIs if any) | Required for App Store uploads |
-| R8 | `ITSAppUsesNonExemptEncryption = NO` in Info settings | Avoids the export-compliance question on every upload |
-| R9 | Privacy policy + support page (e.g. GitHub Pages), App Privacy = "Data Not Collected", DSA trader status = non-trader (no monetisation in 1.0) | Required App Store Connect metadata; non-trader keeps personal address private |
-| R10 | Store listing: screenshots (6.9" iPhone, 13" iPad, iPhone Duo if requested), description, keywords, age rating | Required metadata |
+| R4 | ✅ (only public-domain samples remain) Remove `cuestion_de_honor.json` (modern, likely copyrighted) or obtain written permission; keep public-domain samples only | Legal risk on the App Store and in a public repo |
+| R5 | ✅ (`iphoneos`, device family 1,2) Supported platforms: iPhone + iPad only (drop macOS / visionOS unless tested) | Each platform needs its own testing, screenshots and review |
+| R6 | ✅ `developmentRegion` = `es` (today `en` while the UI is Spanish); Spanish as primary App Store language | System-provided strings and the store listing should match the UI |
+| R7 | ✅ `PrivacyInfo.xcprivacy` (no tracking, no collected data, required-reason APIs if any) | Required for App Store uploads |
+| R8 | ✅ `ITSAppUsesNonExemptEncryption = NO` in Info settings | Avoids the export-compliance question on every upload |
+| R9 | ✅ (GitHub Pages: `docs/index.html`, `docs/privacy.html`; App Store Connect answers in `docs/app-store-listing.md`) Privacy policy + support page (e.g. GitHub Pages), App Privacy = "Data Not Collected", DSA trader status = non-trader (no monetisation in 1.0) | Required App Store Connect metadata; non-trader keeps personal address private |
+| R10 | ✅ (`docs/app-store-listing.md`, `docs/app-store/`) Store listing: screenshots (6.9" iPhone, 13" iPad, iPhone Duo if requested), description, keywords, age rating | Required metadata |
 | R11 | ✅ Graceful failure paths: mic / speech permission denied (with link to Settings), language without on-device recognition, store-open failure (no `fatalError`). Done: `RehearsalFailure` + `FailureCard`, retry from the same line; the store error screen already existed | Review guideline 2.1 (crashes/bugs) and 5.1.1 (permissions) |
 | R12 | ✅ (`RehearsalSmokeTests`) Tests green, plus a UI smoke test (launch → catalog → start rehearsal with mocks) | Confidence before TestFlight |
 | R13 | TestFlight beta with a real theatre group (1–2 weeks) | Real-world speech recognition and small-role usability |

@@ -27,6 +27,7 @@ struct SessionView: View {
     @ScaledMetric(relativeTo: .callout) private var readingMeasure: CGFloat = 500
 
     /// Horizontal padding around the conversation column.
+    /// Horizontal padding around the conversation column, inside the curtains.
     private static let conversationPadding: CGFloat = 16
     private static let finishedBannerID = "finished-banner"
 
@@ -38,30 +39,46 @@ struct SessionView: View {
     ]
 
     var body: some View {
-        conversation
-            .safeAreaInset(edge: .bottom) {
-                actionBar
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 12)
-                    .padding(.top, 8)
-                    .background(Color(.systemBackground))
-            }
-            .navigationTitle(viewModel.script?.title ?? "")
-            .navigationBarTitleDisplayMode(.inline)
-            .navigationSubtitle(viewModel.script?.userRole.map { "Interpretas a \($0.name)" } ?? "")
-            .onChange(of: viewModel.phase) { _, phase in announce(phase) }
-            .sensoryFeedback(trigger: viewModel.phase) { oldPhase, newPhase in
-                switch (oldPhase, newPhase) {
-                case (_, .mismatch):
-                    return .error
-                case (.validating, .appSpeaking),
-                     (.validating, .listening),
-                     (.validating, .finished):
-                    return .success
-                default:
-                    return nil
+        // The curtain size comes from the width in the same layout pass, so
+        // the screen is never laid out twice (a second pass after a scroll
+        // left the end card under the buttons).
+        GeometryReader { proxy in
+            let stage = StageMetrics(width: proxy.size.width)
+            conversation
+                .safeAreaInset(edge: .bottom) {
+                    actionBar
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 12)
+                        .padding(.top, 8)
+                        .background(Theme.stageBackground)
                 }
+                // The stage opening (T2): content never sits under the curtains.
+                .padding(.horizontal, stage.curtainWidth)
+                .padding(.top, stage.valanceHeight)
+                .background { CurtainBackdrop(metrics: stage) }
+        }
+        // The stage is always dark, whatever the system appearance; the
+        // catalog keeps the light "lobby" look (decided in T1).
+        .environment(\.colorScheme, .dark)
+        .toolbarBackground(Theme.stageBackground, for: .navigationBar)
+        .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
+        .navigationTitle(viewModel.script?.title ?? "")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationSubtitle(viewModel.script?.userRole.map { "Interpretas a \($0.name)" } ?? "")
+        .onChange(of: viewModel.phase) { _, phase in announce(phase) }
+        .sensoryFeedback(trigger: viewModel.phase) { oldPhase, newPhase in
+            switch (oldPhase, newPhase) {
+            case (_, .mismatch):
+                return .error
+            case (.validating, .appSpeaking),
+                 (.validating, .listening),
+                 (.validating, .finished):
+                return .success
+            default:
+                return nil
             }
+        }
     }
 
     // MARK: - Announcements
@@ -113,11 +130,22 @@ struct SessionView: View {
                             finishedBanner
                                 .padding(.top, 8)
                                 .id(Self.finishedBannerID)
+                                // Scroll once the card is laid out; scrolling
+                                // on the phase change could land before it.
+                                .onAppear {
+                                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) {
+                                        proxy.scrollTo(Self.finishedBannerID, anchor: .bottom)
+                                    }
+                                }
                         }
                     }
                     .padding(.horizontal, Self.conversationPadding)
                     .padding(.vertical, 20)
                 }
+                // The newest line is always last: when the button bar or a
+                // bubble changes height, keep the bottom in view instead of
+                // leaving it under the buttons.
+                .defaultScrollAnchor(.bottom, for: .sizeChanges)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
                     conversationWidth = width
                 }
@@ -130,8 +158,6 @@ struct SessionView: View {
                 .onChange(of: viewModel.phase) { _, phase in
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) {
                         switch phase {
-                        case .finished:
-                            proxy.scrollTo(Self.finishedBannerID, anchor: .bottom)
                         case .listening, .mismatch:
                             // The actor's own line: keep its bottom (live
                             // transcript, "Escuché…") above the buttons, which
@@ -234,7 +260,7 @@ struct SessionView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .frame(minHeight: 44)
-            .background(Color(.tertiarySystemFill), in: Capsule())
+            .background(Theme.stageSurface, in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -623,7 +649,7 @@ private struct DialogueBubble: View {
             } else if isCurrent {
                 tint.opacity(0.18)
             } else {
-                Color(.tertiarySystemFill)
+                Theme.stageSurface
             }
         }
     }

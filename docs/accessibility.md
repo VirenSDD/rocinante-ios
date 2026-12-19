@@ -29,6 +29,7 @@ microphone are scripted, so no permissions or sound are needed.
 | "Partially unsupported" Dynamic Type | The audit enlarges text in place and loses track of text that moves | The AX5 screenshots |
 | Clipping in single-line text fields | They scroll instead of wrapping | Type a long value |
 | Text scrolled under the navigation bar (listed by name in two tests) | The audit judges it at its old position | The same text on other screens |
+| Contrast flags on the rehearsal screen that the screenshot disproves | Next to the curtains the audit reads the velvet as the background | The test measures the text and background pixels and still fails below 4.5:1 |
 | Contrast and Dynamic Type at AX5 | Same colours as the light run; text is already at its largest | — |
 
 ## Colours
