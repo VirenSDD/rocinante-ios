@@ -16,6 +16,8 @@
 //    stageText on stageBackground          16.7:1
 //    past lines (stageText at 60 %)         6.4:1  (45 % would be 4.0:1)
 //    curtainTrim on stageBackground          8.1:1
+//    white on stageSurface                  15.1:1
+//    secondaryText (dark) on stageSurface    7.6:1
 //
 
 import SwiftUI
@@ -36,6 +38,10 @@ enum Theme {
     static let stageBackground = Color(.stageBackground)
     /// Script text on the stage.
     static let stageText = Color(.stageText)
+    /// Solid surface on the stage for other characters' lines and small
+    /// capsules: the system's see-through fill over `stageBackground`,
+    /// made opaque so contrast is the same over any part of the backdrop.
+    static let stageSurface = Color(.stageSurface)
     /// Velvet, lit (`curtain`) and in the folds (`curtainDeep`).
     static let curtain = Color(.curtain)
     static let curtainDeep = Color(.curtainDeep)
